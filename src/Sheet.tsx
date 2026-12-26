@@ -55,7 +55,7 @@ function mount(
   container: HTMLDivElement,
   grid: Grid,
   row: number,
-  changed: () => void,
+  changed: (dirty: boolean) => void,
 ) {
   const { univer, univerAPI } = createUniver({
     locale: LocaleType.EN_US,
@@ -67,7 +67,6 @@ function mount(
         footer: false,
         contextMenu: false,
         formulaBar: false,
-        disableAutoFocus: true,
       }),
     ],
   });
@@ -109,15 +108,38 @@ function mount(
       ),
     );
     if (disposed) return;
-    sheet.setActiveRange(sheet.getRange("C" + row));
-    sheet.scrollToCell(row - 2, 0);
-    univerAPI.addEvent(univerAPI.Event.SheetValueChanged, changed);
+    // Render controllers are registered after workbook creation.
+    const focus = () => {
+      sheet.setActiveRange(sheet.getRange("C" + row));
+      sheet.scrollToCell(row - 2, 0);
+    };
+    const rendered = univerAPI.Enum.LifecycleStages.Rendered;
+    if (univerAPI.getCurrentLifecycleStage() >= rendered) focus();
+    else {
+      const sub = univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, () => {
+        if (!disposed && univerAPI.getCurrentLifecycleStage() >= rendered) {
+          sub.dispose();
+          focus();
+        }
+      });
+    }
+    const initial = range.getValues().flat();
+    univerAPI.addEvent(univerAPI.Event.SheetValueChanged, () => {
+      changed(
+        range
+          .getValues()
+          .flat()
+          .some((v, i) => v !== initial[i]) ||
+          range.getFormulas().flat().some(Boolean),
+      );
+    });
   }
   return {
     protect,
     dispose() {
       disposed = true;
-      univer.dispose();
+      // Univer mounts its own React root. Dispose after the parent commit.
+      queueMicrotask(() => univer.dispose());
     },
     undo: () => book.undo(),
     redo: () => book.redo(),
@@ -164,14 +186,20 @@ export default function Sheet({ movie, reports, onReview }: Props) {
     setReady(false);
     setError("");
     setDirty(Boolean(imported));
-    const grid = mount(host.current, cells, row, () => setDirty(true));
+    const container = document.createElement("div");
+    container.style.height = "100%";
+    host.current.replaceChildren(container);
+    const grid = mount(container, cells, row, (edited) =>
+      setDirty(Boolean(imported) || edited),
+    );
     api.current = grid;
     grid
       .protect()
       .then(() => {
         if (alive) setReady(true);
       })
-      .catch(() => {
+      .catch((e) => {
+        console.error(e);
         if (alive)
           setError("Could not protect the formulas. Use Manual Entry.");
       });
@@ -336,6 +364,7 @@ export default function Sheet({ movie, reports, onReview }: Props) {
       {error && <p role="alert">{error}</p>}
       <div
         ref={host}
+        className="workbook"
         style={{
           height: "max(420px,60vh)",
           position: "relative",

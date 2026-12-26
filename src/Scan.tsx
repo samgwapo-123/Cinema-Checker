@@ -81,7 +81,6 @@ export default function Scan({ onResult }: Props) {
 
   return (
     <section className="mx-auto grid max-w-lg gap-4">
-      <h2>Scan Printout</h2>
       <p>
         Keep the whole printout in focus. Text recognition runs on this device.
         Check every figure before saving.

@@ -1,4 +1,19 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
+.sheet > div > button,
+.sheet > label input,
+.sheet > div > label select {
+  background: white;
+  padding: 10px;
+  min-height: 44px;
+  border: 1px solid #bbc6bd;
+  border-radius: 8px;
+  margin: 4px;
+}
+.sheet > div > button:enabled {
+  color: #145537;
+  cursor: pointer;
+  font-weight: 600;
+}
 :root {
   font:
     16px/1.45 "Segoe UI",
@@ -243,7 +258,7 @@ fieldset,
   outline: 3px solid #48ad78;
   outline-offset: 2px;
 }
-.shell aside,
+.shell aside:not(.sheet *),
 .check {
   padding: 13px;
   background: #e6f2e9;
