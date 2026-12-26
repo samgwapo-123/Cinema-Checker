@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import {
   today,
+  cinemaLabel,
   cumulative,
   money,
   discounted,
@@ -35,7 +36,7 @@ export function MovieCard({
       <span className="flex-1 min-w-0">
         <strong>{m.title}</strong>
         <small>
-          {m.mall} · C{m.cinema} {m.format}
+          {m.mall} · {cinemaLabel(m.cinema)} {m.format}
         </small>
         <small className="mt-3">Cumulative Gross</small>
         <b>₱{money(sum.gross)}</b>
@@ -102,7 +103,7 @@ export function Movies({
       ))}
       {!list.length && <p>No {arch ? "archived" : "active"} movies yet.</p>}
       <button className="primary" onClick={() => edit()}>
-        <Plus /> Add New Movie
+        <Plus /> Add Movie
       </button>
     </>
   );

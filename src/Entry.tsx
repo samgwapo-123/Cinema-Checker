@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, Copy } from "lucide-react";
 import {
   calculate,
+  cinemaLabel,
   closing,
   money,
   subtotal,
@@ -261,7 +262,7 @@ export default function Entry({
           <article>
             <h3>{m.title}</h3>
             <small>
-              {m.mall} · C{m.cinema} {m.format} · {m.checker}
+              {m.mall} · {cinemaLabel(m.cinema)} {m.format} · {m.checker}
             </small>
             <div className="pair">
               <label>

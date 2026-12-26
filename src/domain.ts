@@ -49,6 +49,9 @@ export const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila" }).format(
     new Date(),
   );
+export function cinemaLabel(value: string) {
+  return "C" + value.trim().replace(/^(?:cinema|c)\s*(?=\d)/i, "");
+}
 export function shortDate(day: string) {
   const [y, m, d] = day.split("-");
   return [m, d, y.slice(-2)].join("/");
@@ -106,7 +109,7 @@ export function closing(movie: Movie, row: Report, rows: Report[]) {
     "CLOSING",
     shortDate(row.date),
     movie.mall,
-    "C" + movie.cinema + " " + movie.format,
+    cinemaLabel(movie.cinema) + " " + movie.format,
     movie.title,
     "ADM= " + row.adm,
     "R= " + row.r,

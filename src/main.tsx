@@ -5,11 +5,9 @@ import {
   Camera,
   House,
   Settings,
-  Film,
   FileSpreadsheet,
   Copy,
   Pencil,
-  CirclePlus,
   History,
   RefreshCw,
   ArrowLeft,
@@ -17,9 +15,17 @@ import {
 import Auth from "./Auth";
 import AccountProfile from "./Profile";
 import Entry, { Preview, Photo, type Draft } from "./Entry";
-import { MovieCard, MovieForm, Movies } from "./Movies";
+import { MovieForm, Movies } from "./Movies";
 import { db, loadLedger, saveMovie, persist, message } from "./data";
-import { closing, money, shortDate, type Movie, type Report } from "./domain";
+import {
+  closing,
+  cumulative,
+  cinemaLabel,
+  money,
+  shortDate,
+  type Movie,
+  type Report,
+} from "./domain";
 import "./style.css";
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   void navigator.serviceWorker.register("/sw.js");
@@ -28,7 +34,6 @@ const Sheet = lazy(() => import("./Sheet"));
 const Scan = lazy(() => import("./Scan"));
 const nav = [
   ["Home", House],
-  ["Movies", Film],
   ["Records", FileSpreadsheet],
   ["Settings", Settings],
 ] as const;
@@ -37,7 +42,7 @@ const shortcuts = [
   ["Open Excel", "View & edit records", FileSpreadsheet],
   ["Manual Entry", "Enter figures yourself", Pencil],
   ["Closing Report", "Copy a verified report", Copy],
-  ["Add Movie", "Create a new record", CirclePlus],
+  ["Records", "Review past days", History],
 ] as const;
 const uploads = new WeakMap<File, string>();
 function App({ uid }: { uid: string }) {
@@ -117,7 +122,7 @@ function App({ uid }: { uid: string }) {
       await saveMovie(m);
       const result = await sync();
       choose(m.archived ? (result.movies.find((x) => !x.archived) ?? m) : m);
-      show(m.archived ? "Movies" : "Home");
+      show(m.archived || m.version ? "Home" : "Movie");
       tell("Assignment saved.");
     });
   }
@@ -177,11 +182,18 @@ function App({ uid }: { uid: string }) {
         {nav.some(([n]) => n === page) ? (
           <Clapperboard />
         ) : (
-          <button aria-label="Back" onClick={() => navigate("Home")}>
+          <button
+            aria-label="Back"
+            onClick={() =>
+              navigate(form || page === "Movie" ? "Home" : "Movie")
+            }
+          >
             <ArrowLeft />
           </button>
         )}
-        <h1>{home ? "Cinema Checker" : page}</h1>
+        <h1>
+          {home ? "Cinema Checker" : page === "Movie" ? movie?.title : page}
+        </h1>
         <button
           aria-label="Account"
           className="avatar"
@@ -210,30 +222,25 @@ function App({ uid }: { uid: string }) {
         )
       ) : (
         <>
-          {home && (
+          {page === "Movie" && movie && (
             <>
-              <section>
+              <article>
                 <h2>
-                  {movie
-                    ? "Hello, " + movie.checker.split(" ")[0] + "!"
-                    : "Welcome to Cinema Checker"}
+                  {movie.mall} · {cinemaLabel(movie.cinema)} {movie.format}
                 </h2>
                 <p>
-                  {movie
-                    ? "Let’s prepare your closing report."
-                    : "Add your first movie to start tracking sales."}
+                  {movie.checker} · ₱{money(movie.price)} regular
                 </p>
-              </section>
-              {movie && (
-                <MovieCard
-                  movie={movie}
-                  rows={rows}
-                  open={() => navigate("Movies")}
-                />
-              )}
-              {movie?.archived && (
+                <div className="spread">
+                  Cumulative Gross{" "}
+                  <strong>
+                    ₱{money(cumulative(rows, movie.id, "9999-12-31").gross)}
+                  </strong>
+                </div>
+              </article>
+              {movie.archived && (
                 <aside>
-                  Archived assignment. Restore it in Movies to enter sales.
+                  Archived. Restore this movie on Home to enter sales.
                 </aside>
               )}
               <div className="shortcuts">
@@ -244,8 +251,9 @@ function App({ uid }: { uid: string }) {
                     }
                     key={n}
                     disabled={
-                      n !== "Add Movie" &&
-                      (!movie || (movie.archived && n !== "Closing Report"))
+                      movie.archived &&
+                      n !== "Closing Report" &&
+                      n !== "Records"
                     }
                     onClick={() => navigate(n)}
                   >
@@ -285,7 +293,7 @@ function App({ uid }: { uid: string }) {
               </button>
             </article>
           )}
-          {page === "Movies" && (
+          {home && (
             <Movies
               movies={movies}
               rows={ledger.rows}
@@ -293,7 +301,7 @@ function App({ uid }: { uid: string }) {
               save={update}
               choose={(m) => {
                 choose(m);
-                navigate("Home");
+                navigate("Movie");
               }}
               edit={(m) => {
                 edit(m);
@@ -307,7 +315,7 @@ function App({ uid }: { uid: string }) {
               last={movie}
               save={update}
               busy={busy}
-              cancel={() => navigate("Movies")}
+              cancel={() => navigate("Home")}
             />
           )}
           {page === "Records" &&
@@ -324,7 +332,7 @@ function App({ uid }: { uid: string }) {
                 >
                   {movies.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.title} · {m.mall} C{m.cinema} {m.format} ·{" "}
+                      {m.title} · {m.mall} {cinemaLabel(m.cinema)} {m.format} ·{" "}
                       {m.start_date}
                       {m.archived ? " (Archived)" : ""}
                     </option>

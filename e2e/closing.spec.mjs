@@ -106,6 +106,8 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   if (!live) expect(rows).toHaveLength(1);
   await page.setViewportSize({ width: 1280, height: 900 });
   await button("Home").click();
+  await expect(button("Open Excel")).toHaveCount(0);
+  await button("QA screening").click();
   await button("Open Excel").click();
   await expect(page.locator("canvas").first()).toBeAttached({ timeout: 45000 });
   await expect(button(/Review/i).first()).toBeEnabled({ timeout: 5000 });
