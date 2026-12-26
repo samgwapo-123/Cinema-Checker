@@ -346,11 +346,11 @@ summary {
   filter: blur(4px);
 }
 .login section {
-  width: min(100%, 370px);
+  width: min(100%, 400px);
   padding-bottom: 6vh;
 }
 .login h1 {
-  font-size: 48px;
+  font-size: clamp(27px, 8vw, 38px);
   font-weight: 780;
   letter-spacing: -0.055em;
   line-height: 1;
@@ -375,6 +375,101 @@ summary {
   right: 0;
   top: 0;
   color: #214437;
+}
+.login form {
+  background: #082c26ed;
+  border: 1px solid #ffffff29;
+  border-radius: 18px;
+  padding: 20px;
+  text-align: left;
+}
+.login h2 {
+  font-weight: 700;
+  font-size: 21px;
+}
+.login label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.login button {
+  color: #153827;
+  font-size: 16px;
+}
+.login button.primary,
+.login button.plain {
+  color: white;
+}
+.login .hint {
+  font-size: 14px;
+  font-weight: 400;
+  color: #dcece5;
+}
+.login [role="status"] {
+  background: #fff4dc;
+  color: #522e12;
+  border-radius: 8px;
+  padding: 12px;
+}
+.password {
+  position: relative;
+  display: block;
+}
+.password input {
+  padding-right: 48px !important;
+}
+.shell .password button.reveal {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: transparent;
+}
+.profile strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.account-banner {
+  display: block;
+  background: #fff1d5;
+  color: #413017;
+  padding: 12px;
+  width: 100%;
+}
+.backup {
+  display: grid;
+  gap: 14px;
+  text-align: left;
+}
+.login .backup p {
+  margin: 0;
+}
+.code-list {
+  display: grid;
+  gap: 10px;
+  text-align: center;
+  font-weight: 700;
+  background: #eaf3ed;
+  padding: 12px 4px;
+  border-radius: 8px;
+  font-size: clamp(13px, 3.7vw, 19px);
+}
+@media print {
+  body:has(.backup) * {
+    visibility: hidden;
+  }
+  .backup,
+  .backup * {
+    visibility: visible !important;
+    color: black !important;
+  }
+  .backup {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+  .backup button {
+    display: none !important;
+  }
 }
 @media (min-width: 780px) {
   .entry {

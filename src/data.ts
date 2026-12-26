@@ -4,7 +4,10 @@ import type { Movie, Report } from "./domain";
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 export const configured = Boolean(url && key);
-export const db = configured ? createClient(url, key) : null!;
+// Email proof links use a separate PKCE client and must never replace the checker session.
+export const db = configured
+  ? createClient(url, key, { auth: { detectSessionInUrl: false } })
+  : null!;
 
 export async function loadLedger() {
   const movies: Movie[] = [];

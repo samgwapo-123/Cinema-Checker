@@ -1,108 +1,256 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
-import { Clapperboard, Eye, EyeOff } from "lucide-react";
+import { Clapperboard } from "lucide-react";
 import { configured, db, message } from "./data";
+import { account, login, sendLink, finishLink, type Backup } from "./account";
+import { Codes, Password } from "./Profile";
 
+const titles = {
+  login: "Log In",
+  register: "Create account",
+  code: "Reset password",
+  email: "Send reset link",
+  reset: "Save new password",
+};
+type Screen = keyof typeof titles;
 export default function Auth({
   children,
 }: {
   children: (user: User) => ReactNode;
 }) {
   const [user, setUser] = useState<User | null>();
-  const [signup, setSignup] = useState(false);
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [screen, change] = useState<Screen>("login");
+  const [username, name] = useState("");
+  const [busy, lock] = useState(false);
+  const [notice, tell] = useState("");
+  const [backup, save] = useState<Backup>();
+  const [proof, setProof] = useState("");
+  const [opening, wait] = useState(true);
+  const [banner, announce] = useState("");
   useEffect(() => {
     if (!configured) return;
-    const { data } = db.auth.onAuthStateChange((_, session) =>
-      setUser(session?.user ?? null),
+    const { data } = db.auth.onAuthStateChange((_, s) =>
+      setUser(s?.user ?? null),
     );
+    finishLink()
+      .then((link) => {
+        if (link?.verified)
+          announce(
+            "Email verified. You can now use it to reset your password.",
+          );
+        else if (link) {
+          setProof(link.proof);
+          name(link.username);
+          change("reset");
+        }
+      })
+      .catch((e) => announce(message(e)))
+      .finally(() => wait(false));
     return () => data.subscription.unsubscribe();
   }, []);
-  if (user) return children(user);
+  const bannerUI = banner && (
+    <button className="account-banner" onClick={() => announce("")}>
+      {banner} · Close
+    </button>
+  );
+  if (user && !opening && screen !== "reset" && !backup)
+    return (
+      <>
+        {bannerUI}
+        {children(user)}
+      </>
+    );
+  function go(next: Screen) {
+    change(next);
+    tell("");
+    setProof("");
+    announce("");
+  }
+  const fresh =
+    screen === "register" || screen === "code" || screen === "reset";
+  async function submit(fields: FormData) {
+    lock(true);
+    tell("");
+    const password = String(fields.get("password") ?? "");
+    const email = String(fields.get("email") ?? "");
+    try {
+      if (screen === "login") await login(username, password);
+      else if (screen === "email") {
+        await sendLink("reset", username, email);
+        tell(
+          "If your email is verified, open the link in this browser to choose a new password.",
+        );
+      } else {
+        if (password !== fields.get("repeat"))
+          throw Error("The two passwords do not match. Enter them again.");
+        const reply =
+          screen === "register"
+            ? await account<Backup>("register", { username, password, email })
+            : await account<Backup>("reset", {
+                username,
+                password,
+                proof,
+                code: String(fields.get("code") ?? ""),
+              });
+        save(reply);
+      }
+    } catch (e) {
+      tell(message(e));
+    } finally {
+      lock(false);
+    }
+  }
   return (
     <main className="login">
       <section>
-        <Clapperboard size={52} className="mx-auto" />
-        <h1>
-          Cinema
-          <br />
-          Checker
-        </h1>
-        <p>Movie Sales & Closing Report</p>
+        {bannerUI}
+        <Clapperboard size={44} className="mx-auto" />
+        <h1>Cinema Checker</h1>
         {!configured ? (
           <article>
-            Connect Supabase to get started. Set the project URL and publishable
-            key in .env.local using .env.example, then restart Vite.
+            Connect Supabase using .env.local, then restart Vite.
           </article>
-        ) : user === undefined ? (
+        ) : opening || user === undefined ? (
           "Checking session…"
+        ) : backup ? (
+          <Codes
+            username={username}
+            backup={backup}
+            done={() => {
+              save(undefined);
+              go("login");
+              tell("Log in with your username and password.");
+            }}
+          />
         ) : (
           <form
-            onSubmit={async (e) => {
+            key={screen}
+            onSubmit={(e) => {
               e.preventDefault();
-              const values = new FormData(e.currentTarget);
-              const credentials = {
-                email: String(values.get("email")).trim(),
-                password: String(values.get("password")),
-              };
-              setBusy(true);
-              setNotice("");
-              try {
-                const { error } = await (signup
-                  ? db.auth.signUp(credentials)
-                  : db.auth.signInWithPassword(credentials));
-                if (error) throw error;
-                if (signup)
-                  setNotice("Check your email for a confirmation link.");
-              } catch (e) {
-                setNotice(message(e));
-              } finally {
-                setBusy(false);
-              }
+              void submit(new FormData(e.currentTarget));
             }}
           >
-            <input
-              aria-label="Email"
-              name="email"
-              autoComplete="email"
-              type="email"
-              placeholder="Email"
-              required
-            />
-            <div className="relative">
+            {screen !== "login" && (
+              <h2>
+                {screen === "email"
+                  ? "Reset by email"
+                  : screen === "code"
+                    ? "Use a recovery code"
+                    : titles[screen]}
+              </h2>
+            )}
+            <label>
+              Username
               <input
-                aria-label="Password"
-                name="password"
-                autoComplete={signup ? "new-password" : "current-password"}
-                type={show ? "text" : "password"}
-                placeholder="Password"
+                aria-label="Username"
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={username}
+                onChange={(e) => name(e.target.value)}
+                readOnly={screen === "reset"}
                 required
+                maxLength={30}
               />
-              <button
-                type="button"
-                className="reveal"
-                aria-label="Toggle password"
-                onClick={() => setShow(!show)}
-              >
-                {show ? <EyeOff /> : <Eye />}
-              </button>
-            </div>
+              {screen === "register" && (
+                <span className="hint">
+                  Use 3–30 letters or numbers. Dots, underscores and hyphens are
+                  also allowed.
+                </span>
+              )}
+            </label>
+            {(screen === "register" || screen === "email") && (
+              <label>
+                Recovery email
+                <input
+                  aria-label="Recovery email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                />
+                <span className="hint">
+                  {screen === "register"
+                    ? "For forgotten passwords. You can verify it later in Settings."
+                    : "Use the address you verified in Settings."}
+                </span>
+              </label>
+            )}
+            {screen === "code" && (
+              <label>
+                Recovery code
+                <input
+                  aria-label="Recovery code"
+                  name="code"
+                  required
+                  autoComplete="off"
+                  placeholder="Enter one saved code"
+                />
+              </label>
+            )}
+            {screen !== "email" && (
+              <Password
+                fresh={fresh}
+                label={fresh ? "New password" : "Password"}
+              />
+            )}
+            {fresh && (
+              <label>
+                Repeat new password
+                <input
+                  required
+                  type="password"
+                  name="repeat"
+                  autoComplete="new-password"
+                />
+              </label>
+            )}
+            {notice && <div role="status">{notice}</div>}
             <button disabled={busy} className="primary">
-              {signup ? "Sign Up" : "Log In"}
+              {busy ? "Please wait…" : titles[screen]}
             </button>
-            <button
-              className="plain"
-              type="button"
-              onClick={() => {
-                setSignup(!signup);
-                setNotice("");
-              }}
-            >
-              {signup ? "Already registered? Log In" : "New here? Sign Up"}
-            </button>
-            <div role="status">{notice}</div>
+            {screen === "login" ? (
+              <>
+                <button
+                  type="button"
+                  className="plain"
+                  disabled={busy}
+                  onClick={() => go("code")}
+                >
+                  Forgot password?
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => go("register")}
+                >
+                  Create account
+                </button>
+              </>
+            ) : (
+              <>
+                {(screen === "code" || screen === "email") && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => go(screen === "code" ? "email" : "code")}
+                  >
+                    {screen === "code"
+                      ? "Use verified email instead"
+                      : "Use a recovery code instead"}
+                  </button>
+                )}
+                <button
+                  className="plain"
+                  disabled={busy}
+                  type="button"
+                  onClick={() => go("login")}
+                >
+                  Back to login
+                </button>
+              </>
+            )}
           </form>
         )}
       </section>

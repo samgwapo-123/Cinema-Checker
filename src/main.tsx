@@ -15,6 +15,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import Auth from "./Auth";
+import AccountProfile from "./Profile";
 import Entry, { Preview, Photo, type Draft } from "./Entry";
 import { MovieCard, MovieForm, Movies } from "./Movies";
 import { db, loadLedger, saveMovie, persist, message } from "./data";
@@ -39,7 +40,7 @@ const shortcuts = [
   ["Add Movie", "Create a new record", CirclePlus],
 ] as const;
 const uploads = new WeakMap<File, string>();
-function App({ uid, email }: { uid: string; email?: string }) {
+function App({ uid }: { uid: string }) {
   const key = "assignment:" + uid;
   const [ledger, set] = useState<Awaited<ReturnType<typeof loadLedger>>>();
   const [id, select] = useState(localStorage.getItem(key));
@@ -186,7 +187,7 @@ function App({ uid, email }: { uid: string; email?: string }) {
           className="avatar"
           onClick={() => navigate("Settings")}
         >
-          {(movie?.checker || email || "C").slice(0, 1).toUpperCase()}
+          {(movie?.checker || "C").slice(0, 1).toUpperCase()}
         </button>
       </header>
       {status && (
@@ -260,7 +261,7 @@ function App({ uid, email }: { uid: string; email?: string }) {
           )}
           {page === "Settings" && (
             <article>
-              <h3>{email}</h3>
+              <AccountProfile />
               <p>Reporting time zone · Asia/Manila</p>
               <button
                 onClick={() =>
@@ -526,7 +527,5 @@ function Audit({ id }: { id: string }) {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <Auth>
-    {(user) => <App key={user.id} uid={user.id} email={user.email} />}
-  </Auth>,
+  <Auth>{(user) => <App key={user.id} uid={user.id} />}</Auth>,
 );
