@@ -1,0 +1,129 @@
+// Detect the long horizontal rules of the distributor table. Measure slope
+// independently at the top and bottom to compensate for a tilted phone.
+export function tableImage(image: ImageBitmap, turns: number) {
+  const sideways = turns % 2 !== 0;
+  const scale = Math.min(1, 2200 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  const w = (canvas.width = Math.round(
+    (sideways ? image.height : image.width) * scale,
+  ));
+  const h = (canvas.height = Math.round(
+    (sideways ? image.width : image.height) * scale,
+  ));
+  const ctx = canvas.getContext("2d")!;
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate((turns * Math.PI) / 2);
+  ctx.scale(scale, scale);
+  ctx.drawImage(image, -image.width / 2, -image.height / 2);
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  const gray = new Uint8Array(w * h);
+  const sum = new Float64Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      gray[i] = pixels[i * 4 + 1];
+      acc += gray[i];
+      sum[i] = acc + (y ? sum[i - w] : 0);
+    }
+  }
+  const ink = new Uint8Array(w * h),
+    radius = Math.max(8, Math.round(w / 100));
+  for (let y = radius; y < h - radius; y++)
+    for (let x = radius; x < w - radius; x++) {
+      const i = y * w + x,
+        a = i - radius * w,
+        b = i + radius * w;
+      const mean =
+        (sum[b + radius] -
+          sum[b - radius] -
+          sum[a + radius] +
+          sum[a - radius]) /
+        (4 * radius * radius);
+      ink[i] = Math.max(0, Math.min(255, (mean - gray[i] - 6) * 4.7));
+    }
+  const lines: {
+    y: number;
+    slope: number;
+    hits: number;
+    left: number;
+    right: number;
+  }[] = [];
+  for (let k = -60; k <= 60; k++) {
+    const slope = k / 400;
+    const counts = new Uint16Array(h);
+    let samples = 0;
+    for (let x = Math.round(w * 0.32); x < w * 0.68; x += 3) {
+      const shift = Math.round((x - w / 2) * slope);
+      samples++;
+      for (let y = 0; y < h; y++) if (ink[y * w + x] > 75) counts[y - shift]++;
+    }
+    for (let y = 0; y < h; y++)
+      if (counts[y] > samples * 0.56) {
+        const matches = (x: number) => {
+          const i = Math.round(y + (x - w / 2) * slope) * w + x;
+          return ink[i] > 75 || ink[i - w] > 75 || ink[i + w] > 75;
+        };
+        const end = (d: number) => {
+          let last = w >> 1;
+          for (
+            let x = last;
+            x > 0 && x < w && Math.abs(x - last) < w * 0.025;
+            x += d
+          )
+            if (matches(x)) last = x;
+          return last;
+        };
+        lines.push({ y, slope, hits: counts[y], left: end(-1), right: end(1) });
+      }
+  }
+  const found: typeof lines = [];
+  for (const line of lines.sort((a, b) => b.hits - a.hits)) {
+    if (
+      line.right - line.left > w * 0.35 &&
+      !found.some((l) => Math.abs(l.y - line.y) < h * 0.008)
+    )
+      found.push(line);
+  }
+  found.sort((a, b) => a.y - b.y);
+  while (found.length > 5 && found[1].y - found[0].y > h * 0.125) found.shift();
+  const top = found[0],
+    bottom = found.at(-1);
+  if (!top || !bottom || bottom.y - top.y < h * 0.12)
+    throw Error("Table not found");
+  const left = Math.min(...found.map((l) => l.left)),
+    right = Math.max(...found.map((l) => l.right));
+  const output = document.createElement("canvas");
+  const width = (output.width = Math.round((right - left) * 2.5));
+  const height = (output.height = Math.round((bottom.y - top.y) * 2.5));
+  const out = output.getContext("2d")!,
+    data = out.createImageData(width, height);
+  for (let x = 0; x < width; x++) {
+    const u = left + x / 2.5;
+    let n = 1;
+    for (let y = 0; y < height; y++) {
+      const level = top.y + y / 2.5;
+      while (n < found.length - 1 && level > found[n].y) n++;
+      const a = found[n - 1],
+        b = found[n],
+        t = (level - a.y) / (b.y - a.y);
+      const v = level + (u - w / 2) * (a.slope * (1 - t) + b.slope * t);
+      if (Math.min(level - a.y, b.y - level) < 1.9) {
+        data.data.fill(255, 4 * (y * width + x), 4 * (y * width + x + 1));
+        continue;
+      }
+      const i = Math.floor(v) * w + Math.floor(u),
+        dx = u % 1,
+        dy = v % 1;
+      const value =
+        255 -
+        ((1 - dx) * ((1 - dy) * ink[i] + dy * ink[i + w]) +
+          dx * ((1 - dy) * ink[i + 1] + dy * ink[i + w + 1]));
+      const j = 4 * (y * width + x);
+      data.data[j] = data.data[j + 1] = data.data[j + 2] = value;
+      data.data[j + 3] = 255;
+    }
+  }
+  out.putImageData(data, 0, 0);
+  return output;
+}

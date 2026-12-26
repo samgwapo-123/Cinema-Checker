@@ -1,0 +1,176 @@
+import {
+  calculate,
+  discounted,
+  money,
+  type Pricing,
+  type Special,
+} from "./domain.ts";
+
+export type Reading = {
+  date: string;
+  screens: number;
+  r: number;
+  sr: number;
+  pwd: number;
+  specials: Special[];
+  official: number | null;
+  printedAdmissions?: number;
+  printedNet?: number;
+  warnings: string[];
+  film?: string;
+};
+type Category = "r" | "sr" | "pwd";
+type Detail = {
+  key?: Category;
+  name: string;
+  price: number;
+  qty: number;
+  gross: number;
+};
+const cash = String.raw`(?:\d{1,3}[., ]\d{3}|\d+)[., ]\d{2}|\d{3,}`;
+function amount(s: string) {
+  return Number(s.replace(/\D/g, "")) / 100;
+}
+function category(name: string) {
+  const label = name.replace(/^REG\s+/i, "").trim();
+  if (/^REG(?:ULAR)?$/i.test(label)) return "r";
+  if (/^(SC|SR|SENIOR)\s*\d*%?$/i.test(label)) return "sr";
+  if (/^PWD\s*\d*%?$/i.test(label)) return "pwd";
+}
+function detail(line: string): Detail | undefined {
+  const match = line.match(
+    new RegExp(
+      "^\\d{4}\\s+(.+?)\\s+(" + cash + ")\\s+(\\d+)\\s+(" + cash + ")(?:\\s|$)",
+      "i",
+    ),
+  );
+  if (!match) return;
+  const [, label, unit, count, sales] = match;
+  const name = label.replace(/^REG\s+/i, "").trim();
+  return {
+    key: category(label),
+    name: /^Monitoring Pass$/i.test(name) ? "MMFF Monitoring Pass" : name,
+    price: amount(unit),
+    qty: Number(count),
+    gross: amount(sales),
+  };
+}
+export function parseReport(text: string, pricing: Pricing): Reading | null {
+  const lines = text.split(/\r?\n/).map((l) => l.trim().replace(/\s+/g, " "));
+  const dates = lines
+    .map((l) => l.match(/^(\d{2})\/(\d{2})\/(\d{4})$/))
+    .filter(Boolean);
+  const totals = lines.filter((l) => /\bDay Total\b/i.test(l));
+  if (dates.length > 1 || totals.length > 1) return null;
+  const date = dates[0];
+  const day = totals[0]?.match(
+    new RegExp(
+      "Day Total\\s+(\\d+)\\s+(" +
+        cash +
+        ")\\s+(" +
+        cash +
+        ")\\s+(" +
+        cash +
+        ")",
+      "i",
+    ),
+  );
+  const rows: Detail[] = [],
+    warnings: string[] = [],
+    times = new Set<string>();
+  let missing = false;
+  for (const l of lines) {
+    if (/\bDay Total\b/i.test(l)) break;
+    const time = l.match(/^([012]\d)[:.]([0-5]\d)\s+(?=\d{4}\s)/);
+    if (time) times.add(time[1] + ":" + time[2]);
+    const line = l.slice(time?.[0].length ?? 0);
+    if (!/^\d{4}\s+[A-Za-z]/.test(line)) continue;
+    const item = detail(line);
+    if (item) rows.push(item);
+    else missing = true;
+  }
+  if (!rows.length || (!date && !day)) return null;
+  const result: Reading = {
+    date: date ? [date[3], date[2], date[1]].join("-") : "",
+    screens: times.size || NaN,
+    r: 0,
+    sr: 0,
+    pwd: 0,
+    specials: [],
+    official: day ? amount(day[2]) : null,
+    printedAdmissions: day ? Number(day[1]) : undefined,
+    printedNet: day ? amount(day[4]) : undefined,
+    warnings,
+    film: lines
+      .find((l) => /\bAC Cinema\s+\d/i.test(l))
+      ?.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, ""),
+  };
+  if (!date || !day || missing || !times.size)
+    warnings.push(
+      "Some details were unclear. Check the date, showings, ticket lines and day total.",
+    );
+  for (const item of rows) {
+    if (item.key) {
+      result[item.key] += item.qty;
+      continue;
+    }
+    const found = result.specials.find(
+      (s) =>
+        s.name.toLowerCase() === item.name.toLowerCase() &&
+        s.price === item.price,
+    );
+    if (found) found.qty += item.qty;
+    else
+      result.specials.push({
+        name: item.name,
+        price: item.price,
+        qty: item.qty,
+        included: false,
+      });
+    if (money(item.qty * item.price) !== money(item.gross))
+      warnings.push(
+        "Check the printed price and quantity for " + item.name + ".",
+      );
+  }
+  // Only propose a correction if line sales, day admissions AND day gross agree.
+  if (day) {
+    const difference = Number(day[1]) - rows.reduce((n, row) => n + row.qty, 0);
+    if (difference) {
+      const candidates = rows.filter((row) => {
+        if (!row.key || row.qty + difference < 0) return false;
+        const price =
+          row.key === "r"
+            ? pricing.price
+            : discounted(
+                pricing.price,
+                row.key === "sr" ? pricing.sr_discount : pricing.pwd_discount,
+              ).toNumber();
+        return (
+          money(price * (row.qty + difference)) === money(row.gross) &&
+          money(
+            calculate({
+              ...pricing,
+              ...result,
+              [row.key]: result[row.key] + difference,
+            }).gross,
+          ) === money(amount(day[2]))
+        );
+      });
+      const key = candidates.length === 1 ? candidates[0].key : undefined;
+      if (key) {
+        result[key] += difference;
+        warnings.push(
+          "Check " +
+            key.toUpperCase() +
+            ". One unclear count was recalculated from the row gross and day totals.",
+        );
+      } else
+        warnings.push(
+          "Ticket counts do not match the day total. Check for missing or misread rows.",
+        );
+    }
+  }
+  for (const key of ["r", "sr", "pwd"] as const)
+    if (!rows.some((r) => r.key === key)) result[key] = NaN;
+  return result;
+}
