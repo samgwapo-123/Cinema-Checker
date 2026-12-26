@@ -1,0 +1,123 @@
+import { Decimal } from "decimal.js";
+const D = Decimal.clone({ precision: 40 });
+
+export interface Pricing {
+  price: number;
+  sr_discount: number;
+  pwd_discount: number;
+}
+export interface Movie extends Pricing {
+  id: string;
+  title: string;
+  mall: string;
+  cinema: string;
+  format: string;
+  checker: string;
+  start_date: string;
+  end_date: string | null;
+  archived: boolean;
+  version: number;
+}
+export interface Special {
+  name: string;
+  qty: number;
+  price: number;
+  included: boolean;
+}
+export interface Report extends Pricing {
+  id: string;
+  assignment_id: string;
+  date: string;
+  r: number;
+  sr: number;
+  pwd: number;
+  adm: number;
+  screens: number;
+  admissions: number;
+  gross: number;
+  tax: number;
+  net: number;
+  version: number;
+  official: number | null;
+  voided: boolean;
+  verified: boolean;
+  specials: Special[];
+  path: string | null;
+}
+
+export const today = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila" }).format(
+    new Date(),
+  );
+export function shortDate(day: string) {
+  const [y, m, d] = day.split("-");
+  return [m, d, y.slice(-2)].join("/");
+}
+export const money = (n: Decimal.Value) =>
+  new D(n).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",");
+export function split(gross: Decimal) {
+  const tax = gross.div(11);
+  return { gross, tax, net: gross.minus(tax) };
+}
+export const discounted = (price: number, percent: number) =>
+  new D(price).mul(new D(100).minus(percent)).div(100);
+export const subtotal = (s: Special) => new D(s.price).mul(s.qty);
+export function calculate(
+  row: Pricing & Pick<Report, "r" | "sr" | "pwd" | "specials">,
+) {
+  const senior = discounted(row.price, row.sr_discount);
+  const pwd = discounted(row.price, row.pwd_discount);
+  const base = new D(row.price)
+    .mul(row.r)
+    .plus(senior.mul(row.sr))
+    .plus(pwd.mul(row.pwd));
+  return split(
+    row.specials.reduce(
+      (sum, s) => (s.included ? sum : sum.plus(subtotal(s))),
+      base,
+    ),
+  );
+}
+
+export function cumulative(rows: Report[], id: string, date: string) {
+  const selected = rows.filter(
+    (r) => r.assignment_id === id && r.date <= date && r.verified && !r.voided,
+  );
+  const gross = selected.reduce(
+    (sum, r) => sum.plus(calculate(r).gross),
+    new D(0),
+  );
+  return {
+    ...split(gross),
+    admissions: selected.reduce((n, r) => n + r.admissions, 0),
+  };
+}
+
+export function closing(movie: Movie, row: Report, rows: Report[]) {
+  if (!row.verified || row.voided || row.assignment_id !== movie.id)
+    throw Error("Verify the record first.");
+  const daily = calculate(row);
+  const total = cumulative(
+    [...rows.filter((r) => r.id !== row.id), row],
+    movie.id,
+    row.date,
+  );
+  return [
+    "CLOSING",
+    shortDate(row.date),
+    movie.mall,
+    "C" + movie.cinema + " " + movie.format,
+    movie.title,
+    "ADM= " + row.adm,
+    "R= " + row.r,
+    "SR= " + row.sr,
+    "PWD= " + row.pwd,
+    "G= " + money(daily.gross),
+    "N= " + money(daily.net),
+    "#SCREENS= " + row.screens,
+    "TDG= " + money(total.gross),
+    "TDN= " + money(total.net),
+    "TA= " + total.admissions,
+    "by: " + movie.checker,
+  ].join("\n");
+}
