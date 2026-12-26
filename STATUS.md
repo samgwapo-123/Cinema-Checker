@@ -8,13 +8,13 @@
 
 ## Live Supabase verification
 
-Cinema_Checker has both migrations applied. The local app uses the project's publishable key from ignored .env.local. Chrome passed the mobile and desktop workflow against the live API, including a second reload after editing in Univer. Two disposable confirmed users tested password sign-in, private image upload/download, denied access, duplicates and retries, conflicting updates, financial validation, independent assignments, historical pricing, audit history and void/restore.
+Cinema_Checker has three migrations and the checker-auth Edge Function deployed. The local app uses the project's publishable key from ignored .env.local. Live Chrome tests passed registration without email verification, password reset by code, login, replacing codes, signing out and the reporting workflow through the reload after a spreadsheet correction. Two disposable users tested private images, denied access, duplicate and stale saves, financial validation, independent assignments, historical pricing, audit history and void/restore.
 
-Cleanup checks found zero QA accounts, assignments, reports, images or temporary policies. All six application tables have RLS. Security and health advisors were clear. Performance reported two unused indexes after the test run. Retain them until normal usage is known.
+Cleanup checks found zero QA accounts, assignments, images or temporary policies. All eight public application tables have RLS. The security advisor flags the two server-only tables with no client policies. This intentionally denies browser reads and writes. Health checks were clear. Performance reported two unused indexes.
 
 ## Still to verify
 - Obtain a redacted real printout before implementing field mapping and confidence flags. Confirm any advance or fee rules. Current OCR is raw text with manual verification. Test physical camera capture on target phones.
-- Verify signup confirmation email delivery and physical cross-device use. Live tests used preconfirmed accounts and separate clients.
+- Verify real email delivery, redirect configuration and physical cross-device use. Email verification and reset callbacks passed with simulated email links. No test mail was sent.
 - Test the exported file in the intended Excel version. Import transfers ticket counts one day at a time. The app does not recreate arbitrary workbooks, macros or extra sheets.
 - Verify HTTPS installation and clipboard access on the intended Vercel deployment. The offline screen cannot submit reports.
 
@@ -45,3 +45,8 @@ Cleanup checks found zero QA accounts, assignments, reports, images or temporary
 | 199c3bb | Prevented navigation clicks from being lost during sync. |
 | cab666c | Added an opt-in live browser run with save confirmation and reload checks. |
 | 64feeaf | Added the two-user API, concurrency and private Storage checks. |
+| 1c11836 | Recorded Supabase deployment and disposable QA instructions. |
+| 41405b8 | Protected account details and added rate limits and single-use recovery. |
+| e7e5a38 | Deployed username authentication and recovery through Supabase. |
+| c4d150f | Added the profile, printable codes, login and email-link screens. |
+| 0831abb | Exercised both the live accounts and simulated email callbacks. |

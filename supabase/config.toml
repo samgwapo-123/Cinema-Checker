@@ -1,0 +1,6 @@
+project_id = "cinema-checker"
+
+# Registration, sign-in and password recovery start before there is a user JWT.
+# The function authenticates private operations with auth.getUser itself.
+[functions.checker-auth]
+verify_jwt = false

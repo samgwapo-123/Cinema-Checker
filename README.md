@@ -4,9 +4,16 @@ Record ticket counts for each movie assignment, verify printouts and copy a dail
 
 ## Local setup
 1. Use Node 24 and npm. Run `npm ci` in this directory. Installation needs npm registry and [SheetJS CDN](https://docs.sheetjs.com/docs/installation/frameworks/) access.
-2. The connected Cinema_Checker project already has both migrations. For a fresh Supabase project with email/password Auth, apply [the reporting schema](supabase/migrations/20261226141918_cinema_reporting.sql) followed by [the ownership indexes](supabase/migrations/20261226142102_index_report_ownership.sql) once. Keep cinema_private outside the exposed Data API schemas. The schema creates the private printouts bucket, policies and report transaction. Set the Auth site URL to the app origin. For local testing allow http://localhost:5173.
+2. Cinema_Checker already has all three migrations and the checker-auth Edge Function. For a fresh project with email Auth enabled, apply [the migrations](supabase/migrations/) in filename order and deploy [checker-auth](supabase/functions/checker-auth/index.ts) using [its configuration](supabase/config.toml). Keep cinema_private outside the exposed Data API schemas. The Edge Function verifies private requests itself and needs Supabase’s built-in server credentials.
 3. Copy .env.example to .env.local. Supply VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. Only browser-safe publishable credentials belong here. Restart after changes.
-4. Run `npm run dev`. Sign up, confirm email if enabled, then add a movie. Home shows the last assignment selected on this device. Use Movies to switch, edit, archive or restore.
+4. Run `npm run dev`. Create an account, save the four codes and log in with your username and password. Add your first movie. Home remembers your last assignment on this device.
+
+## Signing in and recovering access
+
+- Registration requires a username, password and recovery email. You can start work immediately. In Settings → My profile, choose Verify Email and open the link in the same browser. Changing the address requires your password and clears verification.
+- Use Forgot password to enter a saved code or request a link for a verified address. Resetting your password replaces the entire code list. Keep the new codes private. Settings can issue a replacement list with your current password.
+- Supabase Auth stores the checker password behind a random internal alias. The separate email link flow uses PKCE and an isolated contact identity. Only a fresh email proof can bind a contact. The checker's user ID and records stay unchanged. The Auth dashboard may show both identities. The internal alias confirmation does not verify the recovery address.
+- Configure the Auth Site URL and allowed redirect URLs for the exact app origins, including http://localhost:5173/ for local use. Supabase’s [default email service](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project team addresses. Configure custom SMTP before offering email verification to other checkers. Code recovery works without SMTP.
 
 ## Reporting
 - Select Manual Entry or Scan Printout. Check the date, today's screenings and every ticket count. Enter zero for a category with no sales. Scans show original and raw local OCR text. Transcribe the figures until a real printout parser is validated.
@@ -20,9 +27,9 @@ Run `npm test` for calculations, spreadsheet round trips, image constraints and 
 
 ### Optional live QA
 
-These tests write real data. Use a disposable test project or isolated disposable accounts with a cleanup plan. Create two confirmed Auth fixtures with email addresses of the form `cinema-qa-<auth UUID>@example.com` and user metadata `{"cinema_qa":true}`. In ignored .env.qa set QA_A and QA_B to their respective UUIDs, QA_PASS_A and QA_PASS_B to their passwords, and QA_FILE to a fresh random UUID. The project URL and publishable key come from .env.local.
+These tests write real data. Use a disposable test project or isolated disposable accounts with a cleanup plan. In ignored .env.qa set QA_A and QA_B to unused usernames starting with qa_ followed by eight random lowercase hexadecimal characters. Supply QA_PASS_A, QA_PASS_B and QA_FILE as three different random UUIDs. The project URL and publishable key come from .env.local.
 
-Set CINEMA_LIVE=1 for a single `npm run e2e` invocation to exercise Chrome against the project. Run `node --env-file=.env.local --env-file=.env.qa scripts/check-live.mjs` to check both users, private Storage and transactional saves. The scripts leave fixtures for inspection. Remove the test icon at printouts/<QA_B>/<QA_FILE>.png via the Storage dashboard, then remove only the disposable users via Auth to cascade their test records. Remove .env.qa when finished. Never put administrative keys in the app.
+Run `node --env-file=.env.local --env-file=.env.qa scripts/check-account.mjs` to create B and exercise recovery. Set CINEMA_LIVE=1 for a single `npm run e2e -- --workers=1` invocation to create A and exercise Chrome. Run `node --env-file=.env.local --env-file=.env.qa scripts/check-live.mjs` to check both users, private Storage and transactional saves. The scripts leave fixtures for inspection. Identify the two test UUIDs from checker_accounts, remove the test icon from B's folder in the printouts bucket via Storage, then remove only those two disposable users via Auth. Remove .env.qa when finished. Never put administrative keys in the app.
 
 Deploy the Vite project to Vercel with build command `npm run build`, output directory dist and both environment values. Use HTTPS for the camera, clipboard and installable app. Set the final origin in Supabase Auth. The service worker caches only the offline notice. Saving and loading records require connectivity. Review [Vercel plan restrictions](https://vercel.com/docs/plans/hobby) before commercial use.
 
