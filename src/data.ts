@@ -12,7 +12,9 @@ export async function loadLedger() {
   for (let start = 0; ; start += 500) {
     const { data, error } = await db
       .from("movie_assignments")
-      .select("*")
+      .select(
+        "id,title,mall,cinema,format,checker,price,sr_discount,pwd_discount,start_date,end_date,archived,version",
+      )
       .order("start_date", { ascending: false })
       .order("id")
       .range(start, start + 499);

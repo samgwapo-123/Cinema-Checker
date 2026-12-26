@@ -1,0 +1,396 @@
+import { useEffect, useState } from "react";
+import { Plus, Trash2, Copy } from "lucide-react";
+import {
+  calculate,
+  closing,
+  money,
+  subtotal,
+  today,
+  type Movie,
+  type Report,
+  type Special,
+} from "./domain";
+import { db, message } from "./data";
+
+export type Draft = Partial<Report> & { file?: File; text?: string };
+export function Photo({ file, path }: { file?: File; path?: string | null }) {
+  const [src, set] = useState("");
+  const [error, fail] = useState("");
+  useEffect(() => {
+    let url = "",
+      active = true;
+    async function show() {
+      const image =
+        file ??
+        (path
+          ? (await db.storage.from("printouts").download(path)).data
+          : null);
+      if (!image) throw Error("Unable to load private printout.");
+      if (active) {
+        url = URL.createObjectURL(image);
+        set(url);
+      }
+    }
+    show().catch((e) => fail(message(e)));
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
+  }, [path, file]);
+  return src ? (
+    <a href={src} target="_blank" rel="noreferrer">
+      <img className="photo" src={src} alt="Original printout" />
+    </a>
+  ) : (
+    <p>{error || "Loading printout…"}</p>
+  );
+}
+
+export function Preview({
+  report,
+  copy,
+}: {
+  report: string;
+  copy: (s: string) => void;
+}) {
+  return (
+    <article>
+      <div className="spread">
+        <h3>Closing Report</h3>
+        <button type="button" onClick={() => copy(report)}>
+          <Copy /> Copy Report
+        </button>
+      </div>
+      <pre>{report}</pre>
+    </article>
+  );
+}
+export default function Entry({
+  movie: m,
+  rows,
+  draft,
+  busy,
+  save,
+  copy,
+  review,
+}: {
+  movie: Movie;
+  rows: Report[];
+  draft: Draft;
+  busy: boolean;
+  save: (row: Report, file?: File) => void;
+  copy: (s: string) => void;
+  review: (d: Draft) => void;
+}) {
+  const { file, text, ...seed } = draft;
+  const [data, set] = useState<Report>(() => ({
+    id: crypto.randomUUID(),
+    assignment_id: m.id,
+    date: today(),
+    r: NaN,
+    sr: NaN,
+    pwd: NaN,
+    screens: NaN,
+    admissions: NaN,
+    price: m.price,
+    sr_discount: m.sr_discount,
+    pwd_discount: m.pwd_discount,
+    official: null,
+    path: null,
+    gross: 0,
+    net: 0,
+    tax: 0,
+    version: 0,
+    voided: false,
+    verified: false,
+    specials: [],
+    adm: m.price,
+    ...seed,
+  }));
+  const [verified, verify] = useState(false);
+  const [ack, confirmMismatch] = useState(false);
+  function change(patch: Partial<Report>) {
+    verify(false);
+    confirmMismatch(false);
+    set({ ...data, ...patch });
+  }
+  const collision = rows.find((r) => r.date === data.date && r.id !== data.id);
+  const specials = data.specials;
+  const figures = calculate(data);
+  const discrepancy =
+    data.official !== null && money(data.official) !== money(figures.gross);
+  const admissions = specials.length
+    ? data.admissions
+    : data.r + data.sr + data.pwd;
+  const ready =
+    Boolean(data.date) &&
+    !collision &&
+    [data.r, data.sr, data.pwd, data.screens, admissions].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) &&
+    specials.every(
+      (s) =>
+        s.name.trim() &&
+        s.qty > 0 &&
+        Number.isInteger(s.qty) &&
+        s.price >= 0 &&
+        typeof s.included === "boolean",
+    ) &&
+    (!discrepancy || ack);
+  const row = {
+    ...data,
+    verified,
+    admissions,
+    adm: data.price,
+    gross: +figures.gross,
+    tax: +figures.tax,
+    net: +figures.net,
+  };
+  function count(
+    key: "r" | "sr" | "pwd" | "screens" | "admissions",
+    label: string,
+  ) {
+    return (
+      <label>
+        {label}
+        <input
+          type="number"
+          inputMode="numeric"
+          min="0"
+          required
+          value={Number.isFinite(data[key]) ? data[key] : ""}
+          onChange={(e) => change({ [key]: e.target.valueAsNumber })}
+        />
+      </label>
+    );
+  }
+  function special(s: Special, i: number) {
+    function patch(p: Partial<Special>) {
+      change({
+        specials: specials.map((v, j) => (j === i ? { ...v, ...p } : v)),
+      });
+    }
+    return (
+      <fieldset key={i}>
+        <div className="spread">
+          <label>
+            Category
+            <input
+              required
+              value={s.name}
+              onChange={(e) => patch({ name: e.target.value })}
+            />
+          </label>
+          <button
+            type="button"
+            aria-label="Remove special"
+            onClick={() =>
+              change({ specials: specials.filter((_, j) => i !== j) })
+            }
+          >
+            <Trash2 />
+          </button>
+        </div>
+        <div className="pair">
+          <label>
+            Quantity
+            <input
+              required
+              type="number"
+              min="1"
+              value={s.qty || ""}
+              onChange={(e) => patch({ qty: e.target.valueAsNumber })}
+            />
+          </label>
+          <label>
+            Unit price (₱)
+            <input
+              required
+              list="prices"
+              type="number"
+              min="0"
+              step="0.01"
+              value={Number.isFinite(s.price) ? s.price : ""}
+              onChange={(e) => patch({ price: e.target.valueAsNumber })}
+            />
+          </label>
+        </div>
+        <label>
+          Is this amount in the ticket sales above?
+          <select
+            required
+            value={String(s.included)}
+            onChange={(e) => patch({ included: e.target.value === "true" })}
+          >
+            <option value="undefined" disabled>
+              Check printout
+            </option>
+            <option value="true">Yes, already counted</option>
+            <option value="false">No, add to gross</option>
+          </select>
+        </label>
+        Subtotal{" "}
+        {Number.isFinite(s.price * s.qty) ? "₱" + money(subtotal(s)) : "—"}
+      </fieldset>
+    );
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ready && verified) save(row, file);
+      }}
+    >
+      <div className="entry">
+        <div className="stack">
+          {(file || data.path) && (
+            <article>
+              <Photo file={file} path={data.path} />
+              {file && (
+                <>
+                  <aside>
+                    Unverified scan. Check each figure against the image and
+                    enter it below.
+                  </aside>
+                  <pre>{text || "No readable text"}</pre>
+                </>
+              )}
+            </article>
+          )}
+          <article>
+            <h3>{m.title}</h3>
+            <small>
+              {m.mall} · C{m.cinema} {m.format} · {m.checker}
+            </small>
+            <div className="pair">
+              <label>
+                Report date
+                <input
+                  type="date"
+                  required
+                  value={data.date}
+                  onChange={(e) => change({ date: e.target.value })}
+                />
+              </label>
+              {count("screens", "# of Screens")}
+            </div>
+            {collision && (
+              <aside className="warn">
+                This date already has a {collision.voided ? "voided" : "saved"}{" "}
+                record.{" "}
+                {collision.voided ? (
+                  "Restore from Records first."
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => review({ ...collision, file, text })}
+                  >
+                    Edit existing record
+                  </button>
+                )}
+              </aside>
+            )}
+            <h3>Ticket Breakdown</h3>
+            {count("r", "Regular (R)")}
+            {count("sr", "Senior (SR)")}
+            {count("pwd", "PWD")}
+            {specials.map(special)}
+            <datalist id="prices">
+              <option value="0" />
+              <option value="10" />
+            </datalist>
+            <button
+              type="button"
+              onClick={() =>
+                change({
+                  admissions: NaN,
+                  specials: [
+                    ...specials,
+                    {
+                      name: "MTRCB Pass",
+                      qty: NaN,
+                      price: NaN,
+                      included: undefined!,
+                    },
+                  ],
+                })
+              }
+            >
+              <Plus /> Add Special Ticket
+            </button>
+            {!!specials.length &&
+              count("admissions", "Total tickets today after checking passes")}
+          </article>
+        </div>
+        <div className="stack">
+          <article>
+            <h3>Daily computation</h3>
+            <div className="spread">
+              Admission price <b>₱{money(data.price)}</b>
+            </div>
+            {(["gross", "tax", "net"] as const).map((k) => (
+              <div key={k} className="spread capitalize">
+                {k}
+                <strong>
+                  {figures[k].isFinite() ? "₱" + money(figures[k]) : "—"}
+                </strong>
+              </div>
+            ))}
+            <label>
+              Official gross (₱, if available)
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={data.official ?? ""}
+                onChange={(e) =>
+                  change({
+                    official:
+                      e.target.value === "" ? null : e.target.valueAsNumber,
+                  })
+                }
+              />
+            </label>
+            {discrepancy && (
+              <label className="check warn">
+                <input
+                  type="checkbox"
+                  checked={ack}
+                  onChange={(e) => {
+                    verify(false);
+                    confirmMismatch(e.target.checked);
+                  }}
+                />
+                Gross differs. I checked the printout and accept calculated
+                sales for this report.
+              </label>
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                disabled={!ready}
+                checked={verified}
+                onChange={(e) => verify(e.target.checked)}
+              />{" "}
+              I verified all figures for this date.
+            </label>
+            {!ready && (
+              <small>
+                Complete required fields and resolve warnings to verify.
+              </small>
+            )}
+          </article>
+          {ready && verified && (
+            <Preview report={closing(m, row, rows)} copy={copy} />
+          )}
+          <button
+            className="primary"
+            disabled={!ready || !verified || busy || m.archived}
+          >
+            {busy ? "Saving…" : "Save & Copy"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
