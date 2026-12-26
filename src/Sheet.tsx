@@ -13,9 +13,11 @@ import type { ImportDay } from "./excel.ts";
 import {
   columns,
   makeWeek,
+  lastRow,
   readCounts,
+  readSpecials,
   type Grid,
-  type Quantities,
+  type Inputs,
 } from "./workbook.ts";
 
 type Props = {
@@ -77,7 +79,7 @@ function mount(
       week: {
         id: "week",
         name: "Week",
-        rowCount: 68,
+        rowCount: lastRow(grid),
         columnCount: columns.length,
         defaultRowHeight: 28,
         columnData: columns.map((w) => ({ w: Math.round(w * 8) })),
@@ -87,13 +89,21 @@ function mount(
   });
   const sheet = book.getActiveSheet();
   const range = sheet.getRange("C" + row + ":C" + (row + 2));
+  const extras = sheet.getRange("A" + (row + 3) + ":C" + (row + 5));
+  const flags = sheet.getRange("G" + (row + 3) + ":G" + (row + 5));
+  const inputs = [range, extras, flags];
+  const snapshot = () => inputs.flatMap((r) => r.getValues().flat());
+  const hasFormula = () =>
+    inputs.some((r) => r.getFormulas().flat().some(Boolean));
   let disposed = false;
   async function protect() {
     const locked = [
-      "A1:B68",
-      "D1:J68",
-      "C1:C" + (row - 1),
-      "C" + (row + 3) + ":C68",
+      "A1:J" + (row - 1),
+      "A" + row + ":B" + (row + 2),
+      "D" + row + ":J" + (row + 2),
+      "D" + (row + 3) + ":F" + (row + 5),
+      "H" + (row + 3) + ":J" + (row + 5),
+      "A" + (row + 6) + ":J" + lastRow(grid),
     ];
     const rules = await sheet.getWorksheetPermission().protectRanges(
       locked.map((ref) => ({
@@ -109,29 +119,24 @@ function mount(
     );
     if (disposed) return;
     // Render controllers are registered after workbook creation.
-    const focus = () => {
-      sheet.setActiveRange(sheet.getRange("C" + row));
-      sheet.scrollToCell(row - 2, 0);
-    };
-    const rendered = univerAPI.Enum.LifecycleStages.Rendered;
-    if (univerAPI.getCurrentLifecycleStage() >= rendered) focus();
-    else {
-      const sub = univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, () => {
-        if (!disposed && univerAPI.getCurrentLifecycleStage() >= rendered) {
-          sub.dispose();
-          focus();
-        }
+    // Wait until initialization can no longer reset the user's first keystroke.
+    const readyStage = univerAPI.Enum.LifecycleStages.Steady;
+    if (univerAPI.getCurrentLifecycleStage() < readyStage) {
+      await new Promise<void>((resolve) => {
+        const sub = univerAPI.addEvent(univerAPI.Event.LifeCycleChanged, () => {
+          if (univerAPI.getCurrentLifecycleStage() >= readyStage) {
+            sub.dispose();
+            resolve();
+          }
+        });
       });
     }
-    const initial = range.getValues().flat();
+    if (disposed) return;
+    sheet.setActiveRange(sheet.getRange("C" + row));
+    sheet.scrollToCell(row - 2, 0);
+    const initial = snapshot();
     univerAPI.addEvent(univerAPI.Event.SheetValueChanged, () => {
-      changed(
-        range
-          .getValues()
-          .flat()
-          .some((v, i) => v !== initial[i]) ||
-          range.getFormulas().flat().some(Boolean),
-      );
+      changed(snapshot().some((v, i) => v !== initial[i]) || hasFormula());
     });
   }
   return {
@@ -145,9 +150,14 @@ function mount(
     redo: () => book.redo(),
     async read() {
       await book.endEditingAsync(true);
-      if (range.getFormulas().flat().some(Boolean))
-        throw Error("Use ticket counts instead of formulas.");
-      return readCounts(range.getValues().flat());
+      if (hasFormula()) throw Error("Use ticket counts instead of formulas.");
+      const paid = flags.getValues();
+      return {
+        ...readCounts(range.getValues().flat()),
+        specials: readSpecials(
+          extras.getValues().map((cells, i) => [...cells, paid[i][0]]),
+        ),
+      };
     },
   };
 }
@@ -163,7 +173,7 @@ export default function Sheet({ movie, reports, onReview }: Props) {
           : today),
   );
   const current = reports.find((r) => r.date === date);
-  const [imported, setImported] = useState<Partial<Quantities>>();
+  const [imported, setImported] = useState<Inputs>();
   const [options, setOptions] = useState<ImportDay[]>([]);
   const [index, setIndex] = useState(0);
   const choice = options[index];
@@ -225,7 +235,13 @@ export default function Sheet({ movie, reports, onReview }: Props) {
     if (!ready || !api.current) return;
     try {
       const values = await api.current.read();
-      onReview({ ...current, date, ...values });
+      const overflow = (imported?.specials ?? current?.specials ?? []).slice(3);
+      onReview({
+        ...current,
+        date,
+        ...values,
+        specials: [...values.specials, ...overflow],
+      });
     } catch (e) {
       setError(String(e));
     }
@@ -280,8 +296,9 @@ export default function Sheet({ movie, reports, onReview }: Props) {
         {dirty ? "Unsaved changes" : current ? "Saved record" : "New record"}
       </p>
       <p>
-        Edit the green cells C{row}–C{row + 2} for this date. Review passes and
-        admissions before saving.
+        Select the date to edit. Enter counts in green. Below PWD, enter unit
+        price, ticket name and quantity. Blank price means free. Use Yes in
+        column G only if the sale is already counted.
       </p>
       <div
         style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBlock: 10 }}
@@ -332,10 +349,10 @@ export default function Sheet({ movie, reports, onReview }: Props) {
             </select>
           </label>
           <p>
-            Only regular, SC and PWD counts will transfer to {date}. Check the
-            price and fill any blanks.{" "}
-            {choice.extras &&
-              "Reconcile special tickets or advances separately."}
+            Load counts for {date}.{" "}
+            {choice.specials
+              ? "Extra tickets will transfer too."
+              : "Review legacy pass lines separately."}
           </p>
           {choice.price !== (current ?? movie).price && (
             <p role="alert">
@@ -350,7 +367,10 @@ export default function Sheet({ movie, reports, onReview }: Props) {
             <button
               onClick={() => {
                 if (canReplace()) {
-                  setImported({ ...choice.quantities });
+                  setImported({
+                    ...choice.quantities,
+                    specials: choice.specials,
+                  });
                   setOptions([]);
                 }
               }}

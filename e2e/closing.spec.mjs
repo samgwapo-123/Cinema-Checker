@@ -113,13 +113,21 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   await expect(button(/Review/i).first()).toBeEnabled({ timeout: 5000 });
   await page.screenshot({ path: "test-results/grid.png" });
   await expect(button("Export week")).toBeEnabled();
-  await page.locator(".workbook").click({ position: { x: 302, y: 108 } });
-  await page.keyboard.type("12", { delay: 100 });
+  await page.locator(".workbook").click({ position: { x: 385, y: 108 } });
+  await page.keyboard.type("12", { delay: 220 });
+  await page.keyboard.press("Enter");
+  await page.locator(".workbook").click({ position: { x: 230, y: 192 } });
+  await page.keyboard.type("Guest", { delay: 180 });
+  await page.keyboard.press("Enter");
+  await page.locator(".workbook").click({ position: { x: 385, y: 192 } });
+  await page.keyboard.type("3", { delay: 180 });
   await page.keyboard.press("Enter");
   await page.screenshot({ path: "test-results/grid-after.png" });
   await expect(page.getByText(/Unsaved changes/)).toBeVisible();
   await button("Review day").click();
   await expect(page.getByLabel("Regular (R)")).toHaveValue("12");
+  await expect(page.getByLabel("Category")).toHaveValue("Guest");
+  await expect(page.getByLabel("Quantity")).toHaveValue("3");
   await page.getByText(/Gross differs/).click();
   await page.getByText(/I verified/).click();
   await button("Save & Copy").click();
@@ -127,6 +135,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
     timeout: 30000,
   });
   await expect(page.locator("pre")).toContainText("TDG= 4,320.00");
+  await expect(page.locator("pre")).toContainText("TA= 18");
   if (live) {
     await page.reload();
     await button("Records").click();
