@@ -14,23 +14,29 @@ async function ok(req) {
   return data;
 }
 async function login(letter) {
-  const id = env["QA_" + letter];
-  assert.match(id, /^[a-f0-9-]{36}$/);
+  const username = env["QA_" + letter];
+  assert.match(username, /^qa_[a-f0-9]{8}$/);
   const db = client();
-  const { user } = await ok(
-    db.auth.signInWithPassword({
-      email: "cinema-qa-" + id + "@example.com",
-      password: env["QA_PASS_" + letter],
+  const { session } = await ok(
+    db.functions.invoke("checker-auth", {
+      body: {
+        action: "login",
+        username,
+        password: env["QA_PASS_" + letter],
+      },
     }),
   );
-  assert.equal(user.id, id);
-  assert.equal(user.user_metadata.cinema_qa, true);
+  await ok(db.auth.setSession(session));
+  const profile = await ok(
+    db.functions.invoke("checker-auth", { body: { action: "profile" } }),
+  );
+  assert.equal(profile.email, username + "@example.com");
   return db;
 }
 const a = await login("A"),
   b = await login("B");
-const owner = env.QA_B;
-assert.notEqual(owner, env.QA_A);
+const owner = (await ok(b.auth.getUser())).user.id;
+assert.notEqual(owner, (await ok(a.auth.getUser())).user.id);
 assert.match(env.QA_FILE, /^[a-f0-9-]{36}$/);
 const path = owner + "/" + env.QA_FILE + ".png";
 const storage = (db) => db.storage.from("printouts");

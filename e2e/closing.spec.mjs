@@ -17,13 +17,20 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
       const path = new URL(req.url()).pathname;
       const body = req.postData() ? req.postDataJSON() : null;
       let json;
-      if (path.includes("token"))
+      if (path.endsWith("checker-auth")) {
+        const payload = Buffer.from(
+          JSON.stringify({
+            exp: Math.floor(Date.now() / 1000) + 3600,
+            sub: "user",
+          }),
+        ).toString("base64url");
         json = {
-          access_token: "test-token",
-          refresh_token: "test-refresh",
-          expires_in: 3600,
-          user: { id: "user", email: "me@example.com" },
+          session: {
+            access_token: "eyJhbGciOiJIUzI1NiJ9." + payload + ".dGVzdA",
+            refresh_token: "test-refresh",
+          },
         };
+      } else if (path.endsWith("/user")) json = { id: "user" };
       else if (path.endsWith("movie_assignments")) {
         if (body) {
           movies.push({ ...body, version: 1 });
@@ -46,10 +53,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   const fill = (label, v) => page.getByLabel(label).fill(v);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
-  await fill(
-    "Email",
-    live ? `cinema-qa-${process.env.QA_A}@example.com` : "me@example.com",
-  );
+  await fill("Username", live ? process.env.QA_A : "test_checker");
   await page
     .getByLabel("Password", { exact: true })
     .fill(live ? process.env.QA_PASS_A : "test-password");
