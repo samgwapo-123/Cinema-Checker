@@ -78,7 +78,7 @@ export default function Entry({
   rows: Report[];
   draft: Draft;
   busy: boolean;
-  save: (row: Report, file?: File) => void;
+  save: (row: Report, file: File | undefined, acknowledged: boolean) => void;
   copy: (s: string) => void;
   review: (d: Draft) => void;
 }) {
@@ -86,7 +86,7 @@ export default function Entry({
   const [data, set] = useState<Report>(() => ({
     id: crypto.randomUUID(),
     assignment_id: m.id,
-    date: today(),
+    date: today() < m.start_date ? m.start_date : today(),
     r: NaN,
     sr: NaN,
     pwd: NaN,
@@ -139,6 +139,7 @@ export default function Entry({
     (!discrepancy || ack);
   const row = {
     ...data,
+    specials: specials.map((s) => ({ ...s, name: s.name.trim() })),
     verified,
     admissions,
     adm: data.price,
@@ -238,7 +239,7 @@ export default function Entry({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && verified) save(row, file);
+        if (ready && verified) save(row, file, ack);
       }}
     >
       <div className="entry">

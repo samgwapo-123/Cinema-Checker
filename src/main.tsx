@@ -20,7 +20,8 @@ import { MovieCard, MovieForm, Movies } from "./Movies";
 import { db, loadLedger, saveMovie, persist, message } from "./data";
 import { closing, money, shortDate, type Movie, type Report } from "./domain";
 import "./style.css";
-if(import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
+if (import.meta.env.PROD && "serviceWorker" in navigator)
+  void navigator.serviceWorker.register("/sw.js");
 
 const Sheet = lazy(() => import("./Sheet"));
 const Scan = lazy(() => import("./Scan"));
@@ -130,7 +131,12 @@ function App({ uid, email }: { uid: string; email?: string }) {
       );
     }
   }
-  function save(row: Report, file?: File, changeStatus = false) {
+  function save(
+    row: Report,
+    file: File | undefined,
+    acknowledged: boolean,
+    changeStatus = false,
+  ) {
     void run(async () => {
       let path = row.path;
       if (file) {
@@ -144,7 +150,7 @@ function App({ uid, email }: { uid: string; email?: string }) {
           uploads.set(file, path);
         }
       }
-      await persist({ ...row, path }, true);
+      await persist({ ...row, path }, acknowledged);
       const result = await sync();
       const saved = result.rows.find((r) => r.id === row.id);
       const assignment = result.movies.find((m) => m.id === row.assignment_id);
@@ -378,7 +384,12 @@ function App({ uid, email }: { uid: string; email?: string }) {
                                   " this record and recalculate totals?",
                               )
                             )
-                              save({ ...r, voided: !voids }, undefined, true);
+                              save(
+                                { ...r, voided: !voids },
+                                undefined,
+                                true,
+                                true,
+                              );
                           }}
                         >
                           {voids ? "Restore" : "Void"}
