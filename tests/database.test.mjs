@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 
 const migration = new URL(
-  "../supabase/migrations/20261226112333_cinema_reporting.sql",
+  "../supabase/migrations/20261226141918_cinema_reporting.sql",
   import.meta.url,
 );
 const user = crypto.randomUUID(),
@@ -34,6 +34,12 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
     alter default privileges in schema public grant all on tables to anon,authenticated;
   `);
   await db.exec(await readFile(migration, "utf8"));
+  await db.exec(
+    await readFile(
+      new URL("20261226142102_index_report_ownership.sql", migration),
+      "utf8",
+    ),
+  );
 
   const login = (id) =>
     db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
