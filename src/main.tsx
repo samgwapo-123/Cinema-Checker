@@ -473,6 +473,7 @@ function App({ uid, email }: { uid: string; email?: string }) {
         {nav.map(([n, Icon]) => (
           <button
             key={n}
+            disabled={busy || !ledger}
             aria-current={page === n ? "page" : undefined}
             onClick={() => navigate(n)}
           >
