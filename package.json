@@ -1,0 +1,41 @@
+{
+  "name": "cinema-checker",
+  "version": "1.0.0",
+  "scripts": {
+    "predev": "node scripts/ocr.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/ocr.mjs",
+    "build": "tsc && vite build",
+    "test": "node --test tests/*.test.mjs",
+    "e2e": "playwright test"
+  },
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@univerjs/preset-sheets-core": "1.7.0",
+    "@univerjs/presets": "1.7.0",
+    "decimal.js": "10.6.0",
+    "fflate": "0.8.4",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rxjs": "7.8.2",
+    "tesseract.js": "7.0.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "prettier": "3.10.3",
+    "supabase": "3.8.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "private": true
+}
