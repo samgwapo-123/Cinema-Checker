@@ -1,12 +1,11 @@
 import { cumulative } from "./domain.ts";
-import type { Movie, Report } from "./domain.ts";
+import type { Movie, Report, Special } from "./domain.ts";
 
-export const columns = [
-  12.13, 13.88, 11.88, 17.25, 15.63, 15.88, 15, 16, 16, 13,
-];
+export const columns = [12.13, 25, 11.88, 17.25, 15.63, 15.88, 15, 16, 16, 13];
 export const dayRows = [5, 13, 21, 29, 37, 45, 53];
 export const counts = ["r", "sr", "pwd"] as const;
 export type Quantities = Pick<Report, (typeof counts)[number]>;
+export type Inputs = Partial<Quantities> & { specials?: Special[] };
 export type Cell = {
   value?: string | number;
   formula?: string;
@@ -45,12 +44,49 @@ export function readCounts(values: unknown[]): Quantities {
   };
 }
 
+// Price is optional. A blank price is a free admission, never a missing ticket.
+export function readSpecials(rows: unknown[][]): Special[] {
+  const result: Special[] = [];
+  for (const [unit, label, count, covered] of rows) {
+    if ([unit, label, count, covered].every((v) => v == null || v === ""))
+      continue;
+    const name = String(label ?? "").trim();
+    const price = unit == null || unit === "" ? 0 : unit;
+    if (
+      !name ||
+      name.startsWith("=") ||
+      typeof count !== "number" ||
+      !Number.isSafeInteger(count) ||
+      count < 1
+    )
+      throw Error(
+        "Enter a name and positive whole quantity for each extra ticket, or clear its row.",
+      );
+    if (
+      typeof price !== "number" ||
+      price < 0 ||
+      !Number.isFinite(price) ||
+      Number(price.toFixed(2)) !== price
+    )
+      throw Error(
+        "Use a non-negative price with up to two decimal places or leave it blank for free tickets.",
+      );
+    const flag = String(covered ?? "")
+      .trim()
+      .toLowerCase();
+    if (!["", "yes", "no"].includes(flag))
+      throw Error("In Already paid, enter Yes or leave blank.");
+    result.push({ name, qty: count, price, included: flag === "yes" });
+  }
+  return result;
+}
+
 // Both renderers use Excel row numbers and formulas without the initial "=".
 export function makeWeek(
   movie: Movie,
   reports: Report[],
   date: string,
-  imported?: Partial<Quantities>,
+  imported?: Inputs,
 ) {
   const { day, dates } = weekOf(movie.start_date, date);
   const cells: Grid = {};
@@ -90,6 +126,7 @@ export function makeWeek(
   );
   let gross = past.gross.toFixed();
   let admissions = String(past.admissions);
+  let overflowRow = 69;
   dayRows.forEach((row, i) => {
     const report = reports.find(
       (r) =>
@@ -128,46 +165,48 @@ export function makeWeek(
       put("C" + (row + j), entries?.[key], i === day ? "input" : "plain");
       amounts(row + j, unitPrices[j] + "*C" + (row + j));
     });
-    put(
-      "A" + (row + 3),
-      ["1ST", "2nd", "3rd", "4th", "5th", "6th", "7th"][i] + " DAY",
-      "day",
-    );
-    put("B" + (row + 4), "advance");
-    const passes = report?.specials ?? [];
-    put("B" + (row + 5), passes.length ? "special" : "mtrcb");
-    if (passes.length) {
-      put(
-        "C" + (row + 5),
-        passes.reduce((n, p) => n + p.qty, 0),
-      );
-      amounts(
-        row + 5,
-        passes
-          .filter((p) => !p.included)
-          .map((p) => p.qty + "*" + p.price)
-          .join("+") || "0",
-      );
-      put("G" + (row + 5), "Verified TA");
+    put("A" + (row - 1), "Day " + (i + 1), "day");
+    put("A" + (row + 2), "Unit price", "heading");
+    put("G" + (row + 2), "Already paid", "heading");
+    const passes =
+      (i === day ? imported?.specials : undefined) ?? report?.specials ?? [];
+    for (let offset = 0; offset < 3; offset++) {
+      const n = row + 3 + offset,
+        pass = passes[offset];
+      const style = i === day ? "input" : "plain";
+      put("A" + n, pass?.price, style, true);
+      cells["B" + n] = { value: pass?.name, style, money: false };
+      put("C" + n, pass?.qty, style);
+      put("G" + n, pass?.included ? "Yes" : undefined, style);
+      amounts(n, `IF(OR(G${n}="Yes",A${n}="",C${n}=""),0,A${n}*C${n})`);
     }
+    // The verification form still supports more than three categories.
+    const more = passes.slice(3);
+    const overflowStart = overflowRow;
+    for (const pass of more) {
+      const n = overflowRow++;
+      put("A" + n, pass.price, "plain", true);
+      cells["B" + n] = { value: pass.name, style: "plain", money: false };
+      put("C" + n, pass.qty);
+      amounts(n, pass.included ? "0" : "A" + n + "*C" + n);
+      put("G" + n, pass.included ? "Yes" : "No");
+      put("H" + n, dates[i]);
+    }
+    if (more.length) put("G" + total, "See row " + overflowStart, "heading");
+    const sumDay = (col: string) =>
+      "SUM(" +
+      col +
+      row +
+      ":" +
+      col +
+      (total - 1) +
+      (more.length
+        ? "," + col + overflowStart + ":" + col + (overflowRow - 1)
+        : "") +
+      ")";
     put("B" + total, "TOTAL", "total");
-    put(
-      "C" + total,
-      passes.length
-        ? report?.admissions
-        : "=SUM(C" + row + ":C" + (row + 2) + ")",
-      "total",
-    );
-    amounts(
-      total,
-      "SUM(D" +
-        row +
-        ":D" +
-        (row + 2) +
-        ")" +
-        (passes.length ? "+D" + (row + 5) : ""),
-      "total",
-    );
+    put("C" + total, "=" + sumDay("C"), "total");
+    amounts(total, sumDay("D"), "total");
     put("H" + total, "=" + gross + "+D" + total, "total", true);
     put("I" + total, "=H" + total + "-H" + total + "/1.1*0.1", "total", true);
     put("J" + total, "=" + admissions + "+C" + total, "total");
@@ -181,10 +220,18 @@ export function makeWeek(
   ["REG", "SC", "PWD", "SPECIAL", "TOTAL"].forEach((label, i) => {
     const idx = [0, 1, 2, 5, 6][i];
     const sum = (column: string) =>
-      "SUM(" + dayRows.map((row) => column + (row + idx)).join(",") + ")";
+      i === 3
+        ? column + "68-SUM(" + column + "64:" + column + "66)"
+        : "SUM(" + dayRows.map((row) => column + (row + idx)).join(",") + ")";
     put("B" + (64 + i), label, "summary");
     put("C" + (64 + i), "=" + sum("C"), "summary");
     amounts(64 + i, sum("D"), "summary");
   });
   return { cells, row: dayRows[day], dates };
+}
+
+export function lastRow(grid: Grid) {
+  let n = 68;
+  while (grid["H" + (n + 1)]) n++;
+  return n;
 }

@@ -1,13 +1,20 @@
 import * as XLSX from "xlsx";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
-import { columns, dayRows, type Grid, type Quantities } from "./workbook.ts";
+import {
+  columns,
+  dayRows,
+  lastRow,
+  readSpecials,
+  type Grid,
+  type Quantities,
+} from "./workbook.ts";
 
 export type ImportDay = {
   label: string;
   quantities: Partial<Quantities>;
   date?: string;
   price?: number;
-  extras: boolean;
+  specials?: ReturnType<typeof readSpecials>;
 };
 
 // Only accept ordinary numeric entries. Never evaluate or trust uploaded formulas.
@@ -24,7 +31,7 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
   });
   const book = XLSX.read(bytes, {
     type: "array",
-    sheetRows: 68,
+    sheetRows: 4096,
     cellHTML: false,
     cellText: false,
     cellFormula: true,
@@ -33,6 +40,19 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
   for (const name of book.SheetNames) {
     const sheet = book.Sheets[name];
     if (sheet.A1?.v !== "TOP GROSS") continue;
+    const overflow = new Map<string, unknown[][]>();
+    for (let n = 69; n <= 4096 && sheet["H" + n]; n++) {
+      const key = sheet["H" + n].v;
+      const items = overflow.get(key) ?? [];
+      items.push(
+        ["A", "B", "C", "G"].map((col) => {
+          const c = sheet[col + n];
+          if (c?.f) throw Error("Use values for extra tickets.");
+          return c?.v;
+        }),
+      );
+      overflow.set(key, items);
+    }
     dayRows.forEach((row, idx) => {
       if (
         ["regular", "sc", "pwd"].some((v, i) => sheet["B" + (row + i)]?.v !== v)
@@ -54,18 +74,30 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
           return cell.v as number;
         },
       );
-      if (values.every((v) => v === undefined)) return;
-      const [r, sr, pwd] = values;
       const date = sheet["G" + row]?.v;
-      const extras = [row + 4, row + 5].some(
-        (n) => !!sheet["C" + n]?.v || !!sheet["D" + n]?.v,
-      );
+      const [r, sr, pwd] = values;
+      const specials =
+        sheet["A" + (row + 2)]?.v === "Unit price"
+          ? readSpecials(
+              [3, 4, 5].map((offset) =>
+                ["A", "B", "C", "G"].map((col) => {
+                  const cell = sheet[col + (row + offset)];
+                  if (cell?.f)
+                    throw Error("Enter extra ticket details as plain values.");
+                  return cell?.v;
+                }),
+              ),
+            )
+          : undefined;
+      if (specials && overflow.has(date))
+        specials.push(...readSpecials(overflow.get(date)!));
+      if (values.every((v) => v === undefined) && !specials?.length) return;
       options.push({
         label: name + " · Day " + (idx + 1),
         quantities: { r, sr, pwd },
         date: typeof date === "string" ? date : undefined,
         price: sheet.C1?.v,
-        extras,
+        specials,
       });
     });
   }
@@ -87,7 +119,14 @@ function formatted(bytes: Uint8Array, grid: Grid) {
     (tag, ref: string) => {
       const cell = grid[ref];
       if (!cell) return tag;
-      const { style, money } = cell;
+      const { money } = cell;
+      const n = Number(ref.slice(1));
+      const unlocked = dayRows.some(
+        (row) =>
+          (n >= row && n < row + 3 && ref[0] === "C") ||
+          (n >= row + 3 && n < row + 6 && "ABCG".includes(ref[0])),
+      );
+      const style = unlocked ? "input" : cell.style;
       const font =
         style === "day"
           ? 2
@@ -140,7 +179,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
 export function exportWeek(cells: Grid) {
   const book = XLSX.utils.book_new();
   const sheet: XLSX.WorkSheet = {
-    "!ref": "A1:J68",
+    "!ref": "A1:J" + lastRow(cells),
     "!cols": columns.map((width) => ({ width })),
     "!protect": {},
   };

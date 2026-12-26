@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { makeWeek, readCounts } from "../src/workbook.ts";
+import {
+  makeWeek,
+  readCounts,
+  readSpecials,
+  dayRows,
+} from "../src/workbook.ts";
 import { exportWeek, importDays } from "../src/excel.ts";
 import { strFromU8, unzipSync } from "fflate";
 import * as XLSX from "xlsx";
@@ -75,4 +80,33 @@ test("Excel import rejects a formula in a count cell even when it has a cached v
   const { cells } = makeWeek(movie, [record], movie.start_date);
   cells.C5.formula = "2+2";
   assert.throws(() => importDays(exportWeek(cells)), /whole ticket count/);
+});
+
+test("all seven days count three extra rows and preserve free and paid tickets", () => {
+  const specials = readSpecials([
+    [null, "Monitoring Pass", 3],
+    [10, "Guest", 2],
+    [5.25, "Advance", 1, "Yes"],
+  ]);
+  const { cells } = makeWeek(movie, [{ ...record, specials }], record.date);
+  for (const r of dayRows) {
+    assert.equal(cells["C" + (r + 6)].formula, `SUM(C${r}:C${r + 5})`);
+    assert.equal(cells["D" + (r + 6)].formula, `SUM(D${r}:D${r + 5})`);
+  }
+  assert.equal(cells.A8.value, 0);
+  assert.equal(cells.C8.value, 3);
+  assert.equal(cells.G10.value, "Yes");
+  assert.equal(cells.B9.style, "input");
+  assert.match(cells.D9.formula, /A9\*C9/);
+  assert.deepEqual(importDays(exportWeek(cells))[0].specials, specials);
+  const more = [...specials, ...specials];
+  const overflow = makeWeek(
+    movie,
+    [{ ...record, specials: more }],
+    record.date,
+  ).cells;
+  assert.equal(overflow.C11.formula, "SUM(C5:C10,C69:C71)");
+  assert.deepEqual(importDays(exportWeek(overflow))[0].specials, more);
+  assert.throws(() => readSpecials([[10, "Guest", -1]]));
+  assert.throws(() => readSpecials([[10, "Guest", 1, "unknown"]]));
 });
