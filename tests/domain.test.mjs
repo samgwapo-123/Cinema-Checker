@@ -56,7 +56,7 @@ test("replace old value, exclude other assignments, voids, future dates and draf
       { voided: true },
       { date: "2027-01-01" },
       { verified: false },
-    ].map((o) => ({ ...day, id: Math.random(), ...o })),
+    ].map((o, i) => ({ ...day, id: "excluded-" + i, ...o })),
   ];
   assert.match(
     closing({ ...movie, price: 500 }, { ...day, r: 391 }, rows),
@@ -67,6 +67,35 @@ test("replace old value, exclude other assignments, voids, future dates and draf
     money(cumulative([...rows, later], "1", later.date).net),
     "234,198.55",
   );
+});
+test("correcting day two updates day five without rewriting daily sales", () => {
+  const rows = Array.from({ length: 5 }, (_, i) => ({
+    ...day,
+    id: String(i),
+    date: "2026-12-" + (25 + i),
+  }));
+  const original = closing(movie, rows[4], rows);
+  rows[1] = { ...rows[1], r: 391, admissions: 442 };
+  const corrected = closing(movie, rows[4], rows);
+  assert.equal(original.split("TDG=")[0], corrected.split("TDG=")[0]);
+  assert.match(corrected, /TDG= 644,345.00\nTDN= 585,768.18\nTA= 2206/);
+  assert.match(
+    closing(movie, rows[0], rows),
+    /TDG= 128,809.20\nTDN= 117,099.27\nTA= 441/,
+  );
+});
+test("retain fractional unit prices for independent discounts until display", () => {
+  const row = {
+    ...day,
+    price: 100.01,
+    sr_discount: 10,
+    pwd_discount: 25,
+    r: 0,
+    sr: 3,
+    pwd: 2,
+  };
+  assert.equal(calculate(row).gross.toString(), "420.042");
+  assert.equal(money(calculate(row).gross), "420.04");
 });
 test("special prices never counted twice", () => {
   assert.equal(
