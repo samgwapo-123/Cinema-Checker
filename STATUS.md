@@ -6,9 +6,15 @@
 - Chrome at 375 px and 1280 px covers authentication, creating a movie, saving and copying, reload, correcting a record and editing the same day through Univer. Supabase requests use an in-memory fixture. PostgreSQL tests use PGlite with simulated Auth and Storage.
 - Original local references were read without edits. No sample rows are seeded. The weekly importer recognized 26 populated days in the reference workbook.
 
+## Live Supabase verification
+
+Cinema_Checker has both migrations applied. The local app uses the project's publishable key from ignored .env.local. Chrome passed the mobile and desktop workflow against the live API, including a second reload after editing in Univer. Two disposable confirmed users tested password sign-in, private image upload/download, denied access, duplicates and retries, conflicting updates, financial validation, independent assignments, historical pricing, audit history and void/restore.
+
+Cleanup checks found zero QA accounts, assignments, reports, images or temporary policies. All six application tables have RLS. Security and health advisors were clear. Performance reported two unused indexes after the test run. Retain them until normal usage is known.
+
 ## Still to verify
 - Obtain a redacted real printout before implementing field mapping and confidence flags. Confirm any advance or fee rules. Current OCR is raw text with manual verification. Test physical camera capture on target phones.
-- Apply the migration to the intended Supabase instance, run its advisors, and confirm email links, private uploads, two-account isolation, concurrent saves and cross-device reloads. No hosted project was changed.
+- Verify signup confirmation email delivery and physical cross-device use. Live tests used preconfirmed accounts and separate clients.
 - Test the exported file in the intended Excel version. Import transfers ticket counts one day at a time. The app does not recreate arbitrary workbooks, macros or extra sheets.
 - Verify HTTPS installation and clipboard access on the intended Vercel deployment. The offline screen cannot submit reports.
 
@@ -34,4 +40,8 @@
 | fea5f69 | Fixed grid focus, rendering and change detection. |
 | 8923d91 | Added the Chrome workflow test for phone and desktop. |
 | fa7d662 | Added day-five corrections and fractional discount tests. |
-| docs: document setup and verification limits | Added this handoff and the README. |
+| c9a104c | Added the initial handoff and README. |
+| df1d30d | Matched both live migration versions and indexed report ownership. |
+| 199c3bb | Prevented navigation clicks from being lost during sync. |
+| cab666c | Added an opt-in live browser run with save confirmation and reload checks. |
+| 64feeaf | Added the two-user API, concurrency and private Storage checks. |
