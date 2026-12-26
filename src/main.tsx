@@ -1,0 +1,519 @@
+import { lazy, Suspense, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Clapperboard,
+  Camera,
+  House,
+  Settings,
+  Film,
+  FileSpreadsheet,
+  Copy,
+  Pencil,
+  CirclePlus,
+  History,
+  RefreshCw,
+  ArrowLeft,
+} from "lucide-react";
+import Auth from "./Auth";
+import Entry, { Preview, Photo, type Draft } from "./Entry";
+import { MovieCard, MovieForm, Movies } from "./Movies";
+import { db, loadLedger, saveMovie, persist, message } from "./data";
+import { closing, money, shortDate, type Movie, type Report } from "./domain";
+import "./style.css";
+
+const Sheet = lazy(() => import("./Sheet"));
+const Scan = lazy(() => import("./Scan"));
+const nav = [
+  ["Home", House],
+  ["Movies", Film],
+  ["Records", FileSpreadsheet],
+  ["Settings", Settings],
+] as const;
+const shortcuts = [
+  ["Scan Printout", "Upload or take a photo", Camera],
+  ["Open Excel", "View & edit records", FileSpreadsheet],
+  ["Manual Entry", "Enter figures yourself", Pencil],
+  ["Closing Report", "Copy a verified report", Copy],
+  ["Add Movie", "Create a new record", CirclePlus],
+] as const;
+const uploads = new WeakMap<File, string>();
+function App({ uid, email }: { uid: string; email?: string }) {
+  const key = "assignment:" + uid;
+  const [ledger, set] = useState<Awaited<ReturnType<typeof loadLedger>>>();
+  const [id, select] = useState(localStorage.getItem(key));
+  const [page, show] = useState("Home");
+  const [busy, lock] = useState(false);
+  const [status, tell] = useState("");
+  const [editing, edit] = useState<Movie>();
+  const [draft, stage] = useState<Draft>({});
+  const [selected, pick] = useState("");
+  const [revision, bump] = useState(0);
+  const [voids, setVoids] = useState(false);
+  const movies = ledger?.movies ?? [];
+  const movie =
+    movies.find((m) => m.id === id) ??
+    movies.find((m) => !m.archived) ??
+    movies[0];
+  const rows = ledger?.rows.filter((r) => r.assignment_id === movie?.id) ?? [];
+  const live = rows.filter((r) => !r.voided);
+  const current = live.find((r) => r.id === selected) ?? live.at(-1);
+  function choose(m: Movie) {
+    select(m.id);
+    localStorage.setItem(key, m.id);
+    pick("");
+    setVoids(false);
+  }
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    lock(true);
+    tell("");
+    try {
+      await action();
+    } catch (e) {
+      tell(message(e));
+    } finally {
+      lock(false);
+    }
+  }
+  async function sync() {
+    const result = await loadLedger();
+    set(result);
+    return result;
+  }
+  useEffect(() => {
+    void run(async () => {
+      await sync();
+    });
+  }, []);
+  function navigate(next: string) {
+    if (busy) return;
+    if (
+      (page === "Verify Figures" ||
+        document.querySelector('[data-sheet-dirty="true"]')) &&
+      !confirm("Discard unsaved changes?")
+    )
+      return;
+    tell("");
+    window.scrollTo(0, 0);
+    if (next === "Manual Entry") {
+      review({});
+      return;
+    }
+    if (next === "Add Movie") edit(undefined);
+    show(next);
+  }
+  function review(d: Draft) {
+    stage(d);
+    bump((x) => x + 1);
+    tell("");
+    show("Verify Figures");
+    window.scrollTo(0, 0);
+  }
+  function update(m: Movie) {
+    void run(async () => {
+      await saveMovie(m);
+      const result = await sync();
+      choose(m.archived ? (result.movies.find((x) => !x.archived) ?? m) : m);
+      show(m.archived ? "Movies" : "Home");
+      tell("Assignment saved.");
+    });
+  }
+  async function copy(s: string, saved = false) {
+    try {
+      await navigator.clipboard.writeText(s);
+      tell(saved ? "Saved and copied." : "Report copied.");
+    } catch {
+      tell(
+        (saved ? "Saved. " : "") +
+          "Clipboard unavailable. Select the report text to copy.",
+      );
+    }
+  }
+  function save(row: Report, file?: File, changeStatus = false) {
+    void run(async () => {
+      let path = row.path;
+      if (file) {
+        path = uploads.get(file) ?? null;
+        if (!path) {
+          path = uid + "/" + crypto.randomUUID();
+          const { error } = await db.storage
+            .from("printouts")
+            .upload(path, file);
+          if (error) throw error;
+          uploads.set(file, path);
+        }
+      }
+      await persist({ ...row, path }, true);
+      const result = await sync();
+      const saved = result.rows.find((r) => r.id === row.id);
+      const assignment = result.movies.find((m) => m.id === row.assignment_id);
+      if (!saved || !assignment || saved.version !== row.version + 1)
+        throw Error("Record changed during save. Check Records.");
+      window.scrollTo(0, 0);
+      if (changeStatus) {
+        tell(saved.voided ? "Record voided." : "Record restored.");
+        setVoids(false);
+        return;
+      }
+      pick(saved.id);
+      show("Closing Report");
+      await copy(closing(assignment, saved, result.rows), true);
+    });
+  }
+  const home = page === "Home";
+  const form = page === "Add Movie" || page === "Edit Movie";
+  const wide = page === "Open Excel" || page === "Verify Figures";
+  return (
+    <div className={"shell " + (wide ? "wide" : "")}>
+      <header>
+        {nav.some(([n]) => n === page) ? (
+          <Clapperboard />
+        ) : (
+          <button aria-label="Back" onClick={() => navigate("Home")}>
+            <ArrowLeft />
+          </button>
+        )}
+        <h1>{home ? "Cinema Checker" : page}</h1>
+        <button
+          aria-label="Account"
+          className="avatar"
+          onClick={() => navigate("Settings")}
+        >
+          {(movie?.checker || email || "C").slice(0, 1).toUpperCase()}
+        </button>
+      </header>
+      {status && (
+        <aside role="status" onClick={() => tell("")}>
+          {status}
+        </aside>
+      )}
+      {busy && <small role="status">Syncing with Supabase…</small>}
+      {!ledger ? (
+        !busy && (
+          <button
+            onClick={() =>
+              run(async () => {
+                await sync();
+              })
+            }
+          >
+            Retry connection
+          </button>
+        )
+      ) : (
+        <>
+          {home && (
+            <>
+              <section>
+                <h2>
+                  {movie
+                    ? "Hello, " + movie.checker.split(" ")[0] + "!"
+                    : "Welcome to Cinema Checker"}
+                </h2>
+                <p>
+                  {movie
+                    ? "Let’s prepare your closing report."
+                    : "Add your first movie to start tracking sales."}
+                </p>
+              </section>
+              {movie && (
+                <MovieCard
+                  movie={movie}
+                  rows={rows}
+                  open={() => navigate("Movies")}
+                />
+              )}
+              {movie?.archived && (
+                <aside>
+                  Archived assignment. Restore it in Movies to enter sales.
+                </aside>
+              )}
+              <div className="shortcuts">
+                {shortcuts.map(([n, hint, Icon]) => (
+                  <button
+                    className={
+                      "card " + (n === "Scan Printout" ? "primary" : "")
+                    }
+                    key={n}
+                    disabled={
+                      n !== "Add Movie" &&
+                      (!movie || (movie.archived && n !== "Closing Report"))
+                    }
+                    onClick={() => navigate(n)}
+                  >
+                    <Icon />
+                    <span>
+                      {n}
+                      <small>{hint}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {page === "Settings" && (
+            <article>
+              <h3>{email}</h3>
+              <p>Reporting time zone · Asia/Manila</p>
+              <button
+                onClick={() =>
+                  run(async () => {
+                    await sync();
+                    tell("Records refreshed.");
+                  })
+                }
+              >
+                <RefreshCw /> Refresh records
+              </button>
+              <button
+                onClick={() =>
+                  run(async () => {
+                    const { error } = await db.auth.signOut({ scope: "local" });
+                    if (error) throw error;
+                  })
+                }
+              >
+                Sign Out
+              </button>
+            </article>
+          )}
+          {page === "Movies" && (
+            <Movies
+              movies={movies}
+              rows={ledger.rows}
+              busy={busy}
+              save={update}
+              choose={(m) => {
+                choose(m);
+                navigate("Home");
+              }}
+              edit={(m) => {
+                edit(m);
+                navigate(m ? "Edit Movie" : "Add Movie");
+              }}
+            />
+          )}
+          {form && (
+            <MovieForm
+              initial={editing}
+              last={movie}
+              save={update}
+              busy={busy}
+              cancel={() => navigate("Movies")}
+            />
+          )}
+          {page === "Records" &&
+            (!movie ? (
+              <button onClick={() => navigate("Add Movie")}>Add Movie</button>
+            ) : (
+              <>
+                <select
+                  aria-label="Assignment"
+                  value={movie.id}
+                  onChange={(e) =>
+                    choose(movies.find((m) => m.id === e.target.value)!)
+                  }
+                >
+                  {movies.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.title} · {m.mall} C{m.cinema} {m.format} ·{" "}
+                      {m.start_date}
+                      {m.archived ? " (Archived)" : ""}
+                    </option>
+                  ))}
+                </select>
+                <div className="pair">
+                  <button
+                    disabled={movie.archived}
+                    onClick={() => navigate("Open Excel")}
+                  >
+                    Open Excel
+                  </button>
+                  <button onClick={() => setVoids(!voids)}>
+                    {voids ? "Show active" : "Show voided"}
+                  </button>
+                </div>
+                {!rows.some((r) => r.voided === voids) && (
+                  <p>No {voids ? "voided" : "verified"} records.</p>
+                )}
+                {rows
+                  .filter((r) => r.voided === voids)
+                  .reverse()
+                  .map((r) => (
+                    <article key={r.id}>
+                      <div className="spread">
+                        <strong>{shortDate(r.date)}</strong>
+                        <span>
+                          ₱{money(r.gross)} gross
+                          <br />
+                          <small>₱{money(r.net)} net</small>
+                        </span>
+                      </div>
+                      <div className="flex gap-2 flex-wrap">
+                        {!voids && (
+                          <>
+                            <button
+                              onClick={() => {
+                                pick(r.id);
+                                navigate("Closing Report");
+                              }}
+                            >
+                              Report
+                            </button>
+                            <button
+                              disabled={movie.archived}
+                              onClick={() => review(r)}
+                            >
+                              <Pencil /> Edit
+                            </button>
+                          </>
+                        )}
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                (voids ? "Restore" : "Void") +
+                                  " this record and recalculate totals?",
+                              )
+                            )
+                              save({ ...r, voided: !voids }, undefined, true);
+                          }}
+                        >
+                          {voids ? "Restore" : "Void"}
+                        </button>
+                      </div>
+                      <Audit id={r.id} />
+                    </article>
+                  ))}
+              </>
+            ))}
+          {movie &&
+            page === "Closing Report" &&
+            (current ? (
+              <>
+                <select
+                  aria-label="Reporting date"
+                  value={current.id}
+                  onChange={(e) => pick(e.target.value)}
+                >
+                  {live.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {shortDate(r.date)} · {movie.title}
+                    </option>
+                  ))}
+                </select>
+                <Preview report={closing(movie, current, rows)} copy={copy} />
+                {current.path && (
+                  <Photo key={current.path} path={current.path} />
+                )}
+                <div className="pair">
+                  <button
+                    disabled={movie.archived}
+                    onClick={() => review(current)}
+                  >
+                    Edit figures
+                  </button>
+                  <button
+                    onClick={() => {
+                      edit(movie);
+                      navigate("Edit Movie");
+                    }}
+                  >
+                    Edit assignment
+                  </button>
+                </div>
+              </>
+            ) : (
+              <article>
+                No verified reports yet.
+                <button
+                  disabled={movie.archived}
+                  onClick={() => navigate("Manual Entry")}
+                >
+                  Manual Entry
+                </button>
+              </article>
+            ))}
+          {page === "Verify Figures" && movie && (
+            <Entry
+              key={revision}
+              movie={movie}
+              draft={draft}
+              rows={rows}
+              save={save}
+              copy={copy}
+              review={review}
+              busy={busy}
+            />
+          )}
+          <Suspense fallback={<p>Loading {page}…</p>}>
+            {page === "Open Excel" && movie && (
+              <Sheet movie={movie} reports={live} onReview={review} />
+            )}
+            {page === "Scan Printout" && (
+              <Scan onResult={(file, text) => review({ file, text })} />
+            )}
+          </Suspense>
+        </>
+      )}
+      <nav>
+        {nav.map(([n, Icon]) => (
+          <button
+            key={n}
+            aria-current={page === n ? "page" : undefined}
+            onClick={() => navigate(n)}
+          >
+            <Icon />
+            {n}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+function Audit({ id }: { id: string }) {
+  const [logs, set] = useState<string[]>([]);
+  return (
+    <details
+      onToggle={async (e) => {
+        if (!e.currentTarget.open) return;
+        const { data, error } = await db
+          .from("audit_logs")
+          .select("version,created_at,snapshot")
+          .eq("report_id", id)
+          .order("version", { ascending: false });
+        set(
+          error
+            ? [error.message]
+            : data.map(
+                (v) =>
+                  "v" +
+                  v.version +
+                  " · " +
+                  new Date(v.created_at).toLocaleString("en-PH", {
+                    timeZone: "Asia/Manila",
+                  }) +
+                  " · " +
+                  v.snapshot.admissions +
+                  " tickets · ₱" +
+                  money(v.snapshot.gross) +
+                  (v.snapshot.voided ? " · voided" : ""),
+              ),
+        );
+      }}
+    >
+      <summary>
+        <History size={16} /> History
+      </summary>
+      {logs.map((s) => (
+        <p key={s}>{s}</p>
+      ))}
+    </details>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <Auth>
+    {(user) => <App key={user.id} uid={user.id} email={user.email} />}
+  </Auth>,
+);

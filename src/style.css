@@ -1,0 +1,387 @@
+@import "tailwindcss";
+:root {
+  font:
+    16px/1.45 "Segoe UI",
+    system-ui,
+    sans-serif;
+  color: #15221e;
+  background: #f6f6f1;
+  --green: #145537;
+  --line: #dedfd8;
+  --shadow: 0 3px 9px #202c2210, 0 1px 2px #202c2210;
+}
+body {
+  margin: 0;
+}
+.shell {
+  max-width: 640px;
+  padding: 18px clamp(14px, 4vw, 26px) calc(108px + env(safe-area-inset-bottom));
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.wide {
+  max-width: 1080px;
+}
+.shell header,
+.spread,
+summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.spread {
+  justify-content: space-between;
+}
+.shell header {
+  min-height: 46px;
+  color: var(--green);
+}
+.shell h1,
+.shell h2,
+.shell h3 {
+  font-weight: 730;
+  letter-spacing: -0.035em;
+  color: #111c18;
+}
+.shell h1 {
+  font-size: 21px;
+  flex: 1;
+}
+.shell h2 {
+  font-size: clamp(22px, 5vw, 27px);
+}
+.shell h3 {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.shell p,
+small {
+  color: #58615b;
+}
+small {
+  display: block;
+  font-weight: 400;
+  font-size: 13px;
+}
+.shell button:where(:not(.sheet *)),
+.login button {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  background: #ecece6;
+  border-radius: 11px;
+  padding: 10px 14px;
+  font-weight: 640;
+  font-size: 14px;
+}
+.shell button:disabled,
+.login button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.shell button:not(:disabled):hover,
+.login button:hover {
+  filter: brightness(0.96);
+}
+.shell button svg:where(:not(.sheet *)) {
+  width: 21px;
+  height: 21px;
+  flex: none;
+}
+.shell header button,
+.shell nav button {
+  background: transparent;
+  padding: 0;
+}
+.shell header button.avatar {
+  min-height: 36px;
+  width: 36px;
+  border-radius: 50%;
+  background: #19723d;
+  color: white;
+}
+.shell article,
+.shell .card,
+.login article {
+  background: #fffefa;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 15px;
+  padding: 17px;
+  min-width: 0;
+}
+.shell article,
+form,
+fieldset,
+.stack,
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.shell .movie {
+  width: 100%;
+  text-align: left;
+  gap: 15px;
+  justify-content: flex-start;
+}
+.movie strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.movie b {
+  font-size: 21px;
+}
+.poster {
+  background: #174a39;
+  color: #fff9dd;
+  border-radius: 8px;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 10px;
+  min-width: 70px;
+  height: 103px;
+  border-block: 5px dotted #759185;
+}
+.shortcuts,
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+.shell .shortcuts button {
+  text-align: left;
+  justify-content: flex-start;
+  gap: clamp(6px, 2vw, 16px);
+  padding: clamp(10px, 3vw, 21px);
+  min-height: 82px;
+  letter-spacing: -0.02em;
+}
+.shortcuts button svg {
+  color: #146838;
+}
+.shortcuts small {
+  font-size: 12px;
+  margin-top: 3px;
+  line-height: 1.3;
+}
+.shell button.primary,
+.login button.primary {
+  background: var(--green);
+  color: white;
+  min-height: 50px;
+}
+.shortcuts .primary {
+  grid-column: 1/-1;
+  font-size: 18px !important;
+}
+.shortcuts .primary small,
+.shortcuts .primary svg {
+  color: white;
+}
+.shell .shortcuts .primary svg {
+  width: 36px;
+  height: 36px;
+  margin: 0 10px;
+}
+.shell nav {
+  z-index: 15;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #fffefa;
+  display: flex;
+  justify-content: center;
+  box-shadow: 0 -1px 10px #13251610;
+  border-top: 1px solid var(--line);
+  padding: 9px 0 calc(9px + env(safe-area-inset-bottom));
+}
+.shell nav button {
+  width: 25%;
+  max-width: 150px;
+  font-size: 12px;
+  flex-direction: column;
+  gap: 3px;
+  font-weight: 500;
+}
+.shell nav button[aria-current] {
+  color: #116137;
+  font-weight: 750;
+}
+.shell label:where(:not(.sheet *)) {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.shell input:where(:not([type="checkbox"], .sheet *)),
+.shell select:where(:not(.sheet *)),
+.login input {
+  border: 1px solid #b7c0b8;
+  border-radius: 9px;
+  min-height: 46px;
+  min-width: 0;
+  width: 100%;
+  padding: 9px 11px;
+  font:
+    400 16px "Segoe UI",
+    sans-serif;
+  color: #19251f;
+  background: white;
+}
+:focus-visible {
+  outline: 3px solid #48ad78;
+  outline-offset: 2px;
+}
+.shell aside,
+.check {
+  padding: 13px;
+  background: #e6f2e9;
+  color: #175033;
+  border-radius: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.shell > aside[role="status"] {
+  position: sticky;
+  top: 6px;
+  z-index: 16;
+  box-shadow: var(--shadow);
+}
+.shell .warn,
+.shell [role="alert"] {
+  background: #fff1d6;
+  color: #754000;
+}
+.shell label.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+  flex: none;
+}
+fieldset {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    15px/1.48 Consolas,
+    monospace;
+}
+.photo {
+  max-height: 540px;
+  object-fit: contain;
+  margin: auto;
+}
+summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--green);
+}
+.login {
+  background: radial-gradient(ellipse at top, #195042, #061e1b 62%, #130e12);
+  min-height: 100dvh;
+  color: #fffcf5;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 24px;
+  position: relative;
+  isolation: isolate;
+}
+.login:after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 22%;
+  z-index: -1;
+  background:
+    radial-gradient(
+        ellipse 49% 75% at 50% 100%,
+        #361522 40%,
+        #763143 63%,
+        #ad6561 68%,
+        transparent 73%
+      )
+      0 bottom/130px 100% repeat-x,
+    radial-gradient(
+        ellipse 49% 65% at 50% 100%,
+        #240e17 50%,
+        #74383a 70%,
+        transparent 74%
+      )
+      42px 0/98px 62% repeat-x;
+  filter: blur(4px);
+}
+.login section {
+  width: min(100%, 370px);
+  padding-bottom: 6vh;
+}
+.login h1 {
+  font-size: 48px;
+  font-weight: 780;
+  letter-spacing: -0.055em;
+  line-height: 1;
+  margin: 14px 0;
+}
+.login p {
+  margin-bottom: 38px;
+}
+.login article {
+  color: var(--green);
+}
+.login button.primary {
+  background: #19733f;
+  margin-top: 8px;
+}
+.login button.plain,
+.login button.reveal {
+  background: transparent;
+}
+.login button.reveal {
+  position: absolute;
+  right: 0;
+  top: 0;
+  color: #214437;
+}
+@media (min-width: 780px) {
+  .entry {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .shell {
+    padding-top: 36px;
+  }
+  .shell .shortcuts button {
+    font-size: 16px;
+  }
+}
+@media (max-width: 375px) {
+  .shell .shortcuts button {
+    font-size: 13px;
+  }
+  .shortcuts small {
+    font-size: 11px;
+  }
+  .shortcuts button:not(.primary) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
