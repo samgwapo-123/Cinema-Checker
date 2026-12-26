@@ -1,0 +1,111 @@
+import { test, expect } from "@playwright/test";
+
+test("phone entry, reload, correct from records and open desktop workbook", async ({
+  page,
+}) => {
+  const movies = [],
+    rows = [];
+  const errors = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text().slice(0, 500));
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("https://cinema.test/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const body = req.postData() ? req.postDataJSON() : null;
+    let json;
+    if (path.includes("token"))
+      json = {
+        access_token: "test-token",
+        refresh_token: "test-refresh",
+        expires_in: 3600,
+        user: { id: "user", email: "me@example.com" },
+      };
+    else if (path.endsWith("movie_assignments")) {
+      if (body) {
+        movies.push({ ...body, version: 1 });
+        json = { id: body.id };
+      } else json = movies;
+    } else if (path.endsWith("daily_reports")) json = rows;
+    else if (path.endsWith("save_report")) {
+      const r = body.payload;
+      if (r.version)
+        rows.splice(
+          rows.findIndex((x) => x.id === r.id),
+          1,
+        );
+      rows.push({ ...r, version: r.version + 1, images: [] });
+      json = r.id;
+    } else throw Error(path);
+    await route.fulfill({ json });
+  });
+  const button = (name) => page.getByRole("button", { name });
+  const fill = (label, v) => page.getByLabel(label).fill(v);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await fill("Email", "me@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("test-password");
+  await button("Log In").click();
+  await button("Add Movie").click();
+  for (const [label, v] of [
+    ["Movie Name", "A Perfect Marriage"],
+    ["Mall", "Ayala Center Cebu"],
+    ["Cinema Number", "2"],
+    ["Checker Name", "Psalm Racaza"],
+    ["Regular Ticket Price", "299"],
+    ["Start Date", "2026-12-25"],
+  ])
+    await fill(label, v);
+  await button("Create Movie").click();
+  await button("Manual Entry").click();
+  for (const [label, v] of [
+    ["Report date", "2026-12-25"],
+    ["Screens", "4"],
+    ["Regular (R)", "390"],
+    ["Senior (SR)", "37"],
+    ["PWD", "14"],
+    ["Official gross", "128809.20"],
+  ])
+    await fill(label, v);
+  await page.getByRole("checkbox").check();
+  await expect(page.locator("pre")).toContainText("TDN= 117,099.27");
+  await button("Save & Copy").click();
+  await expect(page.getByRole("status")).toContainText("Saved and copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "TA= 441",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await page.reload();
+  await button("Records").click();
+  await button("Edit").click();
+  await fill("Regular (R)", "391");
+  await expect(page.getByText(/Gross differs/)).toBeVisible();
+  await page.getByText(/Gross differs/).click();
+  await page.getByText(/I verified/).click();
+  await button("Save & Copy").click();
+  await expect(page.locator("pre")).toContainText("TDG= 129,108.20");
+  expect(rows).toHaveLength(1);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await button("Home").click();
+  await button("Open Excel").click();
+  await expect(page.locator("canvas").first()).toBeAttached({ timeout: 45000 });
+  await expect(button(/Review/i).first()).toBeEnabled({ timeout: 5000 });
+  await page.screenshot({ path: "test-results/grid.png" });
+  await expect(button("Export week")).toBeEnabled();
+  await page.locator(".workbook").click({ position: { x: 302, y: 108 } });
+  await page.keyboard.type("392", { delay: 100 });
+  await page.keyboard.press("Enter");
+  await page.screenshot({ path: "test-results/grid-after.png" });
+  await expect(page.getByText(/Unsaved changes/)).toBeVisible();
+  await button("Review day").click();
+  await expect(page.getByLabel("Regular (R)")).toHaveValue("392");
+  await page.getByText(/Gross differs/).click();
+  await page.getByText(/I verified/).click();
+  await button("Save & Copy").click();
+  await expect(page.locator("pre")).toContainText("TDG= 129,407.20");
+  expect(rows).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
