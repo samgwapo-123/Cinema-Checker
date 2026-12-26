@@ -1,7 +1,9 @@
+import type { Reading } from "./printout";
 import { useEffect, useState } from "react";
 import { Plus, Trash2, Copy } from "lucide-react";
 import {
   calculate,
+  ticketCount,
   cinemaLabel,
   closing,
   money,
@@ -13,8 +15,20 @@ import {
 } from "./domain";
 import { db, message } from "./data";
 
-export type Draft = Partial<Report> & { file?: File; text?: string };
-export function Photo({ file, path }: { file?: File; path?: string | null }) {
+export type Draft = Partial<Report> & {
+  file?: File;
+  reading?: Reading;
+  turns?: number;
+};
+export function Photo({
+  file,
+  path,
+  turns = 0,
+}: {
+  file?: File;
+  path?: string | null;
+  turns?: number;
+}) {
   const [src, set] = useState("");
   const [error, fail] = useState("");
   useEffect(() => {
@@ -40,7 +54,12 @@ export function Photo({ file, path }: { file?: File; path?: string | null }) {
   }, [path, file]);
   return src ? (
     <a href={src} target="_blank" rel="noreferrer">
-      <img className="photo" src={src} alt="Original printout" />
+      <img
+        className="photo"
+        style={{ transform: "rotate(" + turns * 90 + "deg)",maxHeight: turns%2?"min(74vw,410px)":undefined }}
+        src={src}
+        alt="Original printout"
+      />
     </a>
   ) : (
     <p>{error || "Loading printout…"}</p>
@@ -83,7 +102,7 @@ export default function Entry({
   copy: (s: string) => void;
   review: (d: Draft) => void;
 }) {
-  const { file, text, ...seed } = draft;
+  const { file, reading, turns = 0, ...seed } = draft;
   const [data, set] = useState<Report>(() => ({
     id: crypto.randomUUID(),
     assignment_id: m.id,
@@ -120,9 +139,13 @@ export default function Entry({
   const figures = calculate(data);
   const discrepancy =
     data.official !== null && money(data.official) !== money(figures.gross);
-  const admissions = specials.length
-    ? data.admissions
-    : data.r + data.sr + data.pwd;
+  const admissions = ticketCount(data);
+  const mismatch =
+    reading?.printedAdmissions !== undefined &&
+    reading.printedAdmissions !== admissions;
+  const netMismatch =
+    reading?.printedNet !== undefined &&
+    money(reading.printedNet) !== money(figures.net);
   const ready =
     Boolean(data.date) &&
     !collision &&
@@ -137,7 +160,7 @@ export default function Entry({
         s.price >= 0 &&
         typeof s.included === "boolean",
     ) &&
-    (!discrepancy || ack);
+    ((!discrepancy && !mismatch && !netMismatch) || ack);
   const row = {
     ...data,
     specials: specials.map((s) => ({ ...s, name: s.name.trim() })),
@@ -207,18 +230,19 @@ export default function Entry({
           <label>
             Unit price (₱)
             <input
-              required
               list="prices"
+              placeholder="Free if blank"
               type="number"
               min="0"
               step="0.01"
-              value={Number.isFinite(s.price) ? s.price : ""}
-              onChange={(e) => patch({ price: e.target.valueAsNumber })}
+              value={s.price}
+              onFocus={e=>e.target.select()}
+              onChange={(e) => patch({ price: Number(e.target.value) })}
             />
           </label>
         </div>
         <label>
-          Is this amount in the ticket sales above?
+          Is the sale already in gross? Count each ticket once.
           <select
             required
             value={String(s.included)}
@@ -227,7 +251,7 @@ export default function Entry({
             <option value="undefined" disabled>
               Check printout
             </option>
-            <option value="true">Yes, already counted</option>
+            <option value="true">Yes, count tickets only</option>
             <option value="false">No, add to gross</option>
           </select>
         </label>
@@ -247,14 +271,23 @@ export default function Entry({
         <div className="stack">
           {(file || data.path) && (
             <article>
-              <Photo file={file} path={data.path} />
-              {file && (
+              <Photo file={file} path={data.path} turns={turns} />
+              {reading && (
                 <>
                   <aside>
-                    Unverified scan. Check each figure against the image and
-                    enter it below.
+                    Check the scanned figures before saving. {reading.film}
                   </aside>
-                  <pre>{text || "No readable text"}</pre>
+                  <p>
+                    Printed admissions {reading.printedAdmissions ?? "—"} · Net{" "}
+                    {reading.printedNet == null
+                      ? "—"
+                      : "₱" + money(reading.printedNet)}
+                  </p>
+                  {reading.warnings.map((w, i) => (
+                    <aside className="warn" key={i}>
+                      {w}
+                    </aside>
+                  ))}
                 </>
               )}
             </article>
@@ -285,9 +318,28 @@ export default function Entry({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => review({ ...collision, file, text })}
+                    onClick={() =>
+                      review({
+                        ...collision,
+                        file,
+                        reading,
+                        turns,
+                        ...(reading
+                          ? {
+                              r: data.r,
+                              sr: data.sr,
+                              pwd: data.pwd,
+                              screens: data.screens,
+                              specials,
+                              official: data.official,
+                            }
+                          : {}),
+                      })
+                    }
                   >
-                    Edit existing record
+                    {reading
+                      ? "Review scan as correction"
+                      : "Edit existing record"}
                   </button>
                 )}
               </aside>
@@ -311,8 +363,8 @@ export default function Entry({
                     {
                       name: "MTRCB Pass",
                       qty: NaN,
-                      price: NaN,
-                      included: undefined!,
+                      price: 0,
+                      included: false,
                     },
                   ],
                 })
@@ -320,8 +372,10 @@ export default function Entry({
             >
               <Plus /> Add Special Ticket
             </button>
-            {!!specials.length &&
-              count("admissions", "Total tickets today after checking passes")}
+            <div className="spread">
+              Tickets today{" "}
+              <strong>{Number.isFinite(admissions) ? admissions : "—"}</strong>
+            </div>
           </article>
         </div>
         <div className="stack">
@@ -353,7 +407,7 @@ export default function Entry({
                 }
               />
             </label>
-            {discrepancy && (
+            {(discrepancy || mismatch || netMismatch) && (
               <label className="check warn">
                 <input
                   type="checkbox"
@@ -363,8 +417,12 @@ export default function Entry({
                     confirmMismatch(e.target.checked);
                   }}
                 />
-                Gross differs. I checked the printout and accept calculated
-                sales for this report.
+                <span>
+                  {discrepancy && "Gross differs. "}
+                  {mismatch && "Admissions differ. "}
+                  {netMismatch && "Printed net differs from the workbook. "}I
+                  checked the printout and accept the calculated figures.
+                </span>
               </label>
             )}
             <label className="check">

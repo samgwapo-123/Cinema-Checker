@@ -1,89 +1,104 @@
-import { useEffect, useRef, useState } from 'react'
-import { Camera, ImageUp, ScanText } from 'lucide-react'
-import { acceptedImages, imageError, readPrintout } from './ocr'
+import type { Pricing } from "./domain";
+import type { Reading } from "./printout";
+import { useEffect, useRef, useState } from "react";
+import { Camera, ImageUp, ScanText } from "lucide-react";
+import { acceptedImages, imageError, readPrintout } from "./ocr";
 
-type Props = { onResult: (file: File, text: string) => void }
+type Props = {
+  pricing: Pricing;
+  onResult: (file: File, turns: number, reading?: Reading) => void;
+};
 
-export default function Scan({ onResult }: Props) {
-  const camera = useRef<HTMLInputElement>(null)
-  const upload = useRef<HTMLInputElement>(null)
-  const running = useRef<AbortController | null>(null)
-  const [file, setFile] = useState<File>()
-  const [preview, setPreview] = useState('')
-  const [error, setError] = useState('')
-  const [status, setStatus] = useState('')
+export default function Scan({ onResult, pricing }: Props) {
+  const [turns, rotate] = useState(0);
+  const [portrait, setPortrait] = useState(false);
+  const angle = turns - (portrait ? 1 : 0);
+  const camera = useRef<HTMLInputElement>(null);
+  const upload = useRef<HTMLInputElement>(null);
+  const running = useRef<AbortController | null>(null);
+  const [file, setFile] = useState<File>();
+  const [preview, setPreview] = useState("");
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
 
   useEffect(() => {
-    if (!file) return
-    const url = URL.createObjectURL(file)
-    setPreview(url)
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPreview(url);
     return () => {
-      running.current?.abort()
-      URL.revokeObjectURL(url)
-    }
-  }, [file])
+      running.current?.abort();
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
 
   function choose(input: HTMLInputElement) {
-    const image = input.files?.[0]
-    input.value = ''
-    if (!image) return
-    const warning = imageError(image)
-    setError(warning ?? '')
-    setFile(warning ? undefined : image)
-    setPreview('')
+    const image = input.files?.[0];
+    input.value = "";
+    if (!image) return;
+    const warning = imageError(image);
+    setError(warning ?? "");
+    rotate(0);
+    setPortrait(false);
+    setFile(warning ? undefined : image);
+    setPreview("");
   }
 
   function cancel() {
-    running.current?.abort()
-    setStatus('')
+    running.current?.abort();
+    setStatus("");
   }
 
   async function scan(image: File) {
-    const controller = new AbortController()
-    running.current = controller
-    setStatus('Preparing scanner…')
-    setError('')
+    const controller = new AbortController();
+    running.current = controller;
+    setStatus("Preparing scanner…");
+    setError("");
     const timer = window.setTimeout(() => {
-      cancel()
-      setError('The scan timed out. Retry or enter the figures manually.')
-    }, 90000)
-    controller.signal.addEventListener('abort', () => clearTimeout(timer), {
+      cancel();
+      setError("The scan timed out. Retry or enter the figures manually.");
+    }, 90000);
+    controller.signal.addEventListener("abort", () => clearTimeout(timer), {
       once: true,
-    })
+    });
     try {
-      const text = await readPrintout(image, controller.signal, (percent) =>
-        setStatus('Reading ' + percent + '%'),
-      )
-      if (controller.signal.aborted) return
-      if (text) onResult(image, text)
+      const text = await readPrintout(
+        image,
+        controller.signal,
+        (percent) => setStatus("Reading ticket table… " + percent + "%"),
+        pricing,
+        turns,
+      );
+      if (controller.signal.aborted) return;
+      if (text) onResult(image, angle, text);
       else
         setError(
-          'No text found. Retake the photo in good light or enter the figures manually.',
-        )
+          "Could not read one day of ticket table. Rotate the photo or try manual entry.",
+        );
     } catch {
       if (!controller.signal.aborted)
         setError(
-          'Could not read this image. Retry or enter the figures manually.',
-        )
+          "Could not read this image. Retry or enter the figures manually.",
+        );
     } finally {
-      clearTimeout(timer)
-      if (!controller.signal.aborted) setStatus('')
+      clearTimeout(timer);
+      if (!controller.signal.aborted) setStatus("");
     }
   }
 
   const picker = {
-    type: 'file',
-    accept: acceptedImages.join(','),
+    type: "file",
+    accept: acceptedImages.join(","),
     hidden: true,
     onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
       choose(event.currentTarget),
-  }
+  };
 
   return (
     <section className="mx-auto grid max-w-lg gap-4">
       <p>
-        Keep the whole printout in focus. Text recognition runs on this device.
-        Check every figure before saving.
+        Keep one day’s ticket table in focus, including Day Total. Rotate until
+        the text is upright. Text recognition runs on this device. Check every
+        figure before saving.
       </p>
       <input
         {...picker}
@@ -95,11 +110,20 @@ export default function Scan({ onResult }: Props) {
       {file && preview ? (
         <img
           src={preview}
+          onLoad={(e) =>
+            setPortrait(
+              e.currentTarget.naturalHeight > e.currentTarget.naturalWidth,
+            )
+          }
+          style={{
+            transform: "rotate(" + angle * 90 + "deg)",
+            height: "min(75vw,380px)",
+          }}
           alt="Original printout"
           className="max-h-[50dvh] w-full rounded-xl bg-stone-100 object-contain"
           onError={() => {
-            setFile(undefined)
-            setError('Cannot open this image. Choose another photo.')
+            setFile(undefined);
+            setError("Cannot open this image. Choose another photo.");
           }}
         />
       ) : (
@@ -120,6 +144,9 @@ export default function Scan({ onResult }: Props) {
         <>
           {file && (
             <>
+              <button type="button" onClick={() => rotate((t) => (t + 1) % 4)}>
+                Rotate photo
+              </button>
               <button
                 type="button"
                 className="primary"
@@ -127,14 +154,14 @@ export default function Scan({ onResult }: Props) {
               >
                 Use Photo
               </button>
-              <button type="button" onClick={() => onResult(file, '')}>
+              <button type="button" onClick={() => onResult(file, angle)}>
                 Enter manually with photo
               </button>
             </>
           )}
           <div className="grid grid-cols-2 gap-3">
             <button type="button" onClick={() => camera.current?.click()}>
-              <Camera size={20} /> {file ? 'Retake' : 'Take Photo'}
+              <Camera size={20} /> {file ? "Retake" : "Take Photo"}
             </button>
             <button type="button" onClick={() => upload.current?.click()}>
               <ImageUp size={20} /> Upload
@@ -143,5 +170,5 @@ export default function Scan({ onResult }: Props) {
         </>
       )}
     </section>
-  )
+  );
 }

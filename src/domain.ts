@@ -65,6 +65,14 @@ export function split(gross: Decimal) {
 export const discounted = (price: number, percent: number) =>
   new D(price).mul(new D(100).minus(percent)).div(100);
 export const subtotal = (s: Special) => new D(s.price).mul(s.qty);
+export function ticketCount(
+  row: Pick<Report, "r" | "sr" | "pwd" | "specials">,
+) {
+  return row.specials.reduce(
+    (sum, item) => sum + item.qty,
+    row.r + row.sr + row.pwd,
+  );
+}
 export function calculate(
   row: Pricing & Pick<Report, "r" | "sr" | "pwd" | "specials">,
 ) {

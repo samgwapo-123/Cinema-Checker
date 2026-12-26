@@ -472,8 +472,28 @@ function App({ uid }: { uid: string }) {
             {page === "Open Excel" && movie && (
               <Sheet movie={movie} reports={live} onReview={review} />
             )}
-            {page === "Scan Printout" && (
-              <Scan onResult={(file, text) => review({ file, text })} />
+            {page === "Scan Printout" && movie && (
+              <Scan
+                pricing={movie}
+                onResult={(file, turns, reading) =>
+                  review({
+                    file,
+                    turns,
+                    reading,
+                    ...(reading
+                      ? {
+                          r: reading.r,
+                          sr: reading.sr,
+                          pwd: reading.pwd,
+                          specials: reading.specials,
+                          official: reading.official,
+                          screens: reading.screens,
+                          date: reading.date,
+                        }
+                      : {}),
+                  })
+                }
+              />
             )}
           </Suspense>
         </>
