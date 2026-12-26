@@ -20,6 +20,7 @@ import { MovieCard, MovieForm, Movies } from "./Movies";
 import { db, loadLedger, saveMovie, persist, message } from "./data";
 import { closing, money, shortDate, type Movie, type Report } from "./domain";
 import "./style.css";
+if(import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
 
 const Sheet = lazy(() => import("./Sheet"));
 const Scan = lazy(() => import("./Scan"));
