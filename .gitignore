@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env*
+!.env.example
+public/ocr/
+.agent/
+work.xlsx
+Cinema Checker App UI Showcase.png
+test-results/
+playwright-report/
+.vercel/
+supabase/.temp/
+*.tsbuildinfo
