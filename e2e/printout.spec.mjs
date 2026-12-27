@@ -64,9 +64,43 @@ test("in-app camera releases the stream before review and on cancellation", asyn
   expect(writes).toEqual([]);
 });
 
-async function openPhoto(page, virtualClock, camera = false) {
+test("read a folded distributor table and verify every standard category", async ({
+  page,
+}) => {
+  test.skip(!process.env.CHECKER_FOLDED);
+  const { button, writes } = await openPhoto(
+    page,
+    false,
+    false,
+    process.env.CHECKER_FOLDED,
+  );
+  await button("Use Photo").click();
+  await expect(page.getByLabel("Report date")).toHaveValue("2026-12-25", {
+    timeout: 180000,
+  });
+  for (const [field, value] of [
+    ["Screens", "4"],
+    ["Regular (R)", "390"],
+    ["Senior (SR)", "37"],
+    ["PWD", "14"],
+    ["Official gross", "128809.2"],
+  ]) {
+    await expect(page.getByLabel(field)).toHaveValue(value);
+  }
+  await expect(page.getByLabel("Category")).toHaveCount(0);
+  await expect(page.getByText(/Printed admissions 441/)).toBeVisible();
+  await expect(button("Save & Copy")).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+async function openPhoto(
+  page,
+  virtualClock,
+  camera = false,
+  photo = process.env.CHECKER_PHOTO,
+) {
   test.skip(
-    (!camera && !process.env.CHECKER_PHOTO) || process.env.CINEMA_LIVE === "1",
+    (!camera && !photo) || process.env.CINEMA_LIVE === "1",
     "Local reference photo and simulated backend required",
   );
   const writes = [];
@@ -116,9 +150,7 @@ async function openPhoto(page, virtualClock, camera = false) {
   await button("A Perfect Marriage").click();
   await button("Scan Printout").click();
   if (camera) return { button, writes };
-  await page
-    .getByLabel("Choose printout")
-    .setInputFiles(process.env.CHECKER_PHOTO);
+  await page.getByLabel("Choose printout").setInputFiles(photo);
   await expect(page.getByAltText("Original printout")).toHaveClass("sideways");
   return { button, writes };
 }
