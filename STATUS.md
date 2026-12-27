@@ -1,6 +1,6 @@
 # Cinema Checker status
 
-Application and test baseline at `bcf2e94`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
+Application and test baseline at `3d0f497`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
 
 | Area | State | Evidence or remaining work |
 | --- | --- | --- |
@@ -8,16 +8,18 @@ Application and test baseline at `bcf2e94`. See [README](README.md) for daily us
 | Missing reports | Implemented | A modal asks for the earliest missing day, supports scan or manual entry, and resumes after dismissal. This is an in-app dialog, independent of installation. |
 | Printout preview | Implemented | Rotated photos fit the scan and review frames. The layout fix leaves OCR input unchanged. |
 | Supabase | Previously deployed | See the historical live checks below. Recent browser tests used a simulated backend. |
-| Mobile installation | Planning | Manifest, icons and offline notice exist. Hosting, install guidance and real-device validation are open. |
-| Current work | Planning only | Hosting choice and installation policy are pending. No rollout implementation is underway. |
+| Mobile installation | Implemented locally | Optional Android installation, iPhone instructions, in-app browser help and Settings entry. Verify on actual phones. |
+| Offline and updates | Implemented locally | Static asset cache, account-specific queue, version checks, conflict backup and a Home update prompt. |
+| Rollout | Awaiting hosting | Cloudflare Pages is the selected target. Confirm GitHub connection, build variables, HTTPS URL and Supabase redirects before distributing. |
 
 ## Local verification
-- **Latest browser run.** All six simulated-backend tests passed with one worker and the local reference photo. The live-only account test was skipped. Both normal and delayed scans used real on-device OCR in Chrome. The normal run reached review in 22.8 seconds. This measurement is specific to the test machine.
+- **Production preview.** Two tests passed in Chrome with simulated API responses. The offline test disconnects after first login, saves a movie and reviewed figures, checks backup and sign-out protection, advances the clock past token expiry and reloads. It exports Excel, reads the reference photo locally, reconnects, refreshes the session, checks one movie and report write and retains a conflicting edit. The second test checks iPhone instructions using a simulated user agent. Native installation and live sync still need device testing.
+- **Earlier OCR baseline.** All six simulated-backend tests passed with one worker and the local reference photo. The live-only account test was skipped. Both normal and delayed scans used real on-device OCR in Chrome. The normal run reached review in 22.8 seconds. This measurement is specific to the test machine.
 - **Timeout investigation.** The original suite failure did not capture the slow stage. Both the app and the test used fixed 90-second deadlines. Advancing the page clock by 50 seconds during worker loading and another 50 during language loading reproduced cancellation even when the scanner was advancing. The same test now reaches review with the expected figures. The timeout resets when table preparation finishes or a worker stage advances. Repeated progress values are ignored. A separate 91-second simulated stall confirmed that manual entry remains available. The browser test now checks for a scanner error as well as a review date.
 - At this baseline, all 26 Node tests passed and the production build succeeded. Vite warned about large bundles. The figures below describe local results, with separate live checks recorded later in this document.
 - The Chrome reminder test uses December 28 in Manila. It checks December 25–27 in order, scan navigation, keyboard focus, Escape, deferral, reload and completion before today.
 - The reference-photo test uses a simulated backend and asserts that no report or photo is uploaded. It checks four rotations at 1280×900, 812×375 and 375×812 before running OCR once. It also checks review layout and the date mismatch warning. The photo yielded 202 regular, 41 senior, 9 PWD and 3 free monitoring passes, 255 admissions and ₱72,358 gross. The [printed net discrepancy](RULES.md) still requires acknowledgment.
-- The strict TypeScript and Vite build produced a 7,177,796-byte spreadsheet bundle before compression, loaded on Open Excel. The largest individual OCR asset was 3,905,767 bytes. Remeasure `dist` if dependencies change.
+- The strict TypeScript and Vite build produced a 7,177,829-byte spreadsheet bundle before compression. The worker caches it for offline use, and the app loads it on Open Excel. The largest individual OCR asset was 3,905,767 bytes. All 97 files listed by the generated production worker existed in `dist`.
 - Node tests cover the exact closing text, rolling corrections, snapshot pricing, rounding, private records, duplicate protection, special tickets, OCR input constraints and Excel formula/style round trips.
 - Chrome at 375 px and 1280 px covers authentication, creating a movie, saving and copying, reload, correcting a record and editing the same day through Univer. Supabase requests use an in-memory fixture. PostgreSQL tests use PGlite with simulated Auth and Storage.
 - Original local references were read without edits. No sample rows are seeded. The weekly importer recognized 26 populated days in the reference workbook.
@@ -38,11 +40,9 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 
 ## Rollout planning
 
-The user requested planning only for mobile distribution. No frontend host has been confirmed. The following items are proposals.
-
-1. **Hosting.** Evaluate Cloudflare Pages connected to GitHub with Supabase retained. Check current plan terms, build limits, asset sizes and projected photo storage before promising free operation. If Cloudflare is chosen, translate the security headers and service worker cache rule from [vercel.json](vercel.json) and verify the deployed responses.
-2. **Installation.** Decide whether browser access stays available. The recommendation is an optional first-visit prompt with a browser fallback, a Settings shortcut, Android installation when supported, iPhone instructions and guidance for in-app browsers. Suppress the prompt in standalone mode. Avoid competing with the missing-report dialog.
-3. **Updates and reliability.** Offer updates at safe points that preserve unsaved work. Consider compression only after original-quality OCR and check archived photo readability. Offline drafts, offline OCR, synchronization, conflict handling and optional notifications are later ideas. Assess private data protection and account switching before caching reports.
+1. Connect the requested GitHub repository to Cloudflare Pages using [the build settings](README.md#cloudflare-pages). Verify the deployed headers from `public/_headers`, the generated worker and the published origin. Keep production and simulated credentials separate.
+2. Set Supabase Auth redirect URLs for the approved host. Verify recovery links and account isolation using disposable accounts. Check actual install, airplane-mode relaunch, private photo uploads, conflicts, multiple open tabs and updating after a new deployment on Android and iPhone.
+3. Monitor browser storage and Supabase photo usage. Keep original quality for OCR. Optional compression after recognition, unsaved draft recovery, and notifications remain future work. Sync currently requires the app open on a non-editing screen. Backups are private reference ZIPs, not automatic restores.
 
 ## Commit guide
 
@@ -99,3 +99,7 @@ The user requested planning only for mobile distribution. No frontend host has b
 | c53e439 | Checked preview bounds at all four rotations before OCR. |
 | 6f61dcb | Reset the inactivity timer on new OCR progress. |
 | bcf2e94 | Tested accurate recognition past the previous deadline and manual fallback after a stall. |
+| ebf7369 | Added install guidance, versioned build assets, service worker updates and Pages headers. |
+| 7eaaa75 | Added per-account local storage, offline review, replay and conflict recovery. |
+| 943f92d | Started offline setup at first visit and restored local records during offline session expiry. |
+| 3d0f497 | Added production preview tests for offline workflows and installation help. |

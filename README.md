@@ -1,6 +1,6 @@
 # Cinema Checker
 
-Cinema Checker is a mobile-first web app for recording ticket counts, verifying printouts and copying daily closing reports. Reporting dates use Asia/Manila. An internet connection is required to load and save records.
+Cinema Checker is a mobile-first web app for recording ticket counts, verifying printouts and copying daily closing reports. Reporting dates use Asia/Manila. First login and initial download require internet. After setup, a signed-in checker can work offline on that device.
 
 Use this guide for setup and daily work. See [financial rules](RULES.md) for calculations, [project status](STATUS.md) for test evidence and open work, and [agent handoff](HANDOFF.md) for the next three tasks.
 
@@ -46,11 +46,24 @@ Run `node --env-file=.env.local --env-file=.env.qa scripts/check-account.mjs` to
 
 ## Mobile installation and hosting
 
-**Available now.** The app includes a [standalone web manifest](public/manifest.webmanifest), home screen icons and a [production service worker](public/sw.js). The worker caches only the offline notice. There is no custom installation prompt or offline report queue.
+### Set up each device
 
-**Proposed rollout.** Share one HTTPS link through Messenger or a QR code. Cloudflare Pages connected to GitHub, with the existing Supabase backend, is the proposed free hosting setup. Hosting and installation policy are still undecided. The existing [Vercel configuration](vercel.json) contains header rules from an earlier plan. Neither an active frontend deployment nor phone installation has been verified.
+1. Open the HTTPS link in Chrome on Android or Safari on iPhone. Leave the Messenger browser if necessary. On Android use **Install now** when offered or the browser’s Add to Home screen menu. On iPhone use Share → Add to Home Screen → Add. Enable Open as Web App if shown. Installation is optional. Settings can reopen installation help.
+2. Open the installed app while online, sign in and wait on Home for **App and scanner available offline** and **All changes synced**. An installed app may have separate storage from the original browser. Use the same app and device for offline work.
+3. Use a private, screen-locked device. Downloaded records and pending photos are stored in browser storage without a separate app password or encryption layer. Keep enough free space. Avoid private browsing, uninstalling, or clearing site data while changes are pending. Device storage can be evicted.
 
-**Build settings for a future host.** Use `npm run build` and publish `dist`. Set the two browser-safe variables from Local setup, configure the approved origin in Supabase Auth and verify the deployed headers and OCR assets. See [rollout planning](STATUS.md#rollout-planning) before deployment.
+### Work offline
+
+- Add movies, scan a printout, enter counts, review, save, copy a closing and open or export Excel. Only **saved** changes go into the queue. An unfinished form is not a saved draft. Cached totals are provisional until the account reconnects.
+- Keep the app open on Home after reconnecting. Automatic sync waits for editing to finish. Check the pending count or use Retry sync. Sign in again to the same account if required. Registration, recovery, history and downloading earlier photos require internet.
+- If another device changed a record, protect your work using Settings → Download private backup. The ZIP contains private data and photos. Compare against server records before choosing to discard **all** pending changes and reload. Re-enter missing figures manually. The ZIP is for reference and cannot be imported directly.
+- Sign out after syncing to remove the local ledger. Updates are offered on Home with no pending changes. Close other tabs first. The [worker](scripts/worker.js) caches only public app assets, including spreadsheet code and OCR files. Account records use separate per-account IndexedDB storage.
+
+### Cloudflare Pages
+
+Connect the GitHub repository to Pages, select `main`, use the repository root, Node 24, `npm run build` and output `dist`. Define `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the existing Supabase project. Never set administrative keys. The build generates `dist/sw.js` and copies [response headers](public/_headers). Configure the final HTTPS origin in Supabase Auth Site URL and Redirect URLs. Review [deployment checks](STATUS.md#rollout-planning) before distributing the link.
+
+To test offline behavior locally, run a separate production build with `VITE_SUPABASE_URL=https://cinema.test` and `VITE_SUPABASE_PUBLISHABLE_KEY=mock-key` in the build environment. Set `CINEMA_PREVIEW=1` and optionally `CHECKER_PHOTO` for `npm run e2e -- offline --workers=1`. Do not publish this mock build. Rebuild with the intended environment.
 
 ## Dependencies and local references
 
