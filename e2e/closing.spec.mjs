@@ -1,9 +1,7 @@
 import { test, expect } from "@playwright/test";
 const live = process.env.CINEMA_LIVE === "1";
 
-test("phone entry, reload, correct from records and open desktop workbook", async ({
-  page,
-}) => {
+async function prepareMovie(page, fixedDate) {
   const movies = [],
     rows = [];
   const errors = [];
@@ -20,7 +18,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
       if (path.endsWith("checker-auth")) {
         const payload = Buffer.from(
           JSON.stringify({
-            exp: Math.floor(Date.now() / 1000) + 3600,
+            exp: Math.floor((fixedDate?.getTime() ?? Date.now()) / 1000) + 3600,
             sub: "user",
           }),
         ).toString("base64url");
@@ -52,6 +50,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   const button = (name) => page.getByRole("button", { name });
   const fill = (label, v) => page.getByLabel(label).fill(v);
   await page.setViewportSize({ width: 375, height: 812 });
+  if (fixedDate) await page.clock.setFixedTime(fixedDate);
   await page.goto("/");
   await fill("Username", live ? process.env.QA_A : "test_checker");
   await page
@@ -69,6 +68,56 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   ])
     await fill(label, v);
   await button("Create Movie").click();
+  return { button, fill, rows, errors };
+}
+
+test("prompt for Dec 25 through 27, resume after a break and stop before today", async ({
+  page,
+}) => {
+  test.skip(live, "Fixed calendar and simulated saves");
+  const { button, fill, rows, errors } = await prepareMovie(
+    page,
+    new Date("2026-12-27T17:00:00Z"),
+  );
+  const prompt = page.getByRole("article", { name: "Missing reports" });
+  await expect(prompt).toContainText("3 days left");
+  await button("Scan Printout").click();
+  await expect(page.getByText("Printout for December 25, 2026")).toBeVisible();
+  await button("Back").click();
+  await button("Do this later").click();
+  await expect(prompt).toHaveCount(0);
+  await button("Home").click();
+  await button("QA screening").click();
+  for (const day of [25, 26, 27]) {
+    await expect(prompt).toContainText(`December ${day}, 2026`);
+    await prompt.getByRole("button", { name: "Manual Entry" }).click();
+    await expect(page.getByLabel("Report date")).toHaveValue(`2026-12-${day}`);
+    await fill("Screens", "4");
+    await fill("Regular (R)", "2");
+    await fill("Senior (SR)", "0");
+    await fill("PWD", "0");
+    await page.getByText(/I verified/).click();
+    await button("Save & Copy").click();
+    await expect(page.getByRole("status")).toContainText("Saved and copied");
+    if (day === 25) {
+      await page.reload();
+      await button("QA screening").click();
+    }
+  }
+  await expect(prompt).toHaveCount(0);
+  await expect(page.locator("pre")).toContainText("TA= 6");
+  expect(rows.map((r) => r.date)).toEqual([
+    "2026-12-25",
+    "2026-12-26",
+    "2026-12-27",
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("phone entry, reload, correct from records and open desktop workbook", async ({
+  page,
+}) => {
+  const { button, fill, rows, errors } = await prepareMovie(page);
   await button("Manual Entry").click();
   for (const [label, v] of [
     ["Report date", "2026-12-25"],

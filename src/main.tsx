@@ -20,6 +20,7 @@ import { db, loadLedger, saveMovie, persist, message } from "./data";
 import {
   closing,
   latestClosing,
+  pendingReports,
   cumulative,
   cinemaLabel,
   money,
@@ -58,6 +59,8 @@ function App({ uid }: { uid: string }) {
   const [selected, pick] = useState("");
   const [revision, bump] = useState(0);
   const [voids, setVoids] = useState(false);
+  const [deferred, defer] = useState(false);
+  const [requested, requestDate] = useState<string>();
   const movies = ledger?.movies ?? [];
   const movie =
     movies.find((m) => m.id === id) ??
@@ -66,7 +69,9 @@ function App({ uid }: { uid: string }) {
   const rows = ledger?.rows.filter((r) => r.assignment_id === movie?.id) ?? [];
   const live = rows.filter((r) => !r.voided);
   const current = live.find((r) => r.id === selected) ?? live.at(-1);
+  const pending = movie && !deferred ? pendingReports(movie, rows) : null;
   function choose(m: Movie) {
+    defer(false);
     select(m.id);
     localStorage.setItem(key, m.id);
     pick("");
@@ -102,6 +107,7 @@ function App({ uid }: { uid: string }) {
       !confirm("Discard unsaved changes?")
     )
       return;
+    requestDate(undefined);
     tell("");
     window.scrollTo(0, 0);
     if (next === "Manual Entry") {
@@ -123,7 +129,10 @@ function App({ uid }: { uid: string }) {
       await saveMovie(m);
       const result = await sync();
       choose(m.archived ? (result.movies.find((x) => !x.archived) ?? m) : m);
-      show(m.archived || m.version ? "Home" : "Movie");
+      const changedStart =
+        editing?.id === m.id && editing.start_date !== m.start_date;
+      show(m.archived || (m.version && !changedStart) ? "Home" : "Movie");
+      window.scrollTo(0, 0);
       tell("Assignment saved.");
     });
   }
@@ -178,6 +187,37 @@ function App({ uid }: { uid: string }) {
   const home = page === "Home";
   const form = page === "Add Movie" || page === "Edit Movie";
   const wide = page === "Open Excel" || page === "Verify Figures";
+  const prompt = pending && (
+    <article
+      aria-label="Missing reports"
+      className="border-l-4 border-l-emerald-800"
+    >
+      <small>
+        {pending.remaining} {pending.remaining === 1 ? "day" : "days"} left to
+        enter
+      </small>
+      <h2>Add the report for {displayDate(pending.date)}</h2>
+      <p>Scan that day’s printout or enter the ticket counts by hand.</p>
+      <div className="pair">
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => {
+            navigate("Scan Printout");
+            requestDate(pending.date);
+          }}
+        >
+          <Camera /> Scan Printout
+        </button>
+        <button disabled={busy} onClick={() => review({ date: pending.date })}>
+          <Pencil /> Manual Entry
+        </button>
+      </div>
+      <button disabled={busy} onClick={() => defer(true)}>
+        Do this later
+      </button>
+    </article>
+  );
   return (
     <div className={"shell " + (wide ? "wide" : "")}>
       <header>
@@ -226,6 +266,7 @@ function App({ uid }: { uid: string }) {
         <>
           {page === "Movie" && movie && (
             <>
+              {prompt}
               <article>
                 <h2>
                   {movie.mall} · {cinemaLabel(movie.cinema)} {movie.format}
@@ -246,26 +287,32 @@ function App({ uid }: { uid: string }) {
                 </aside>
               )}
               <div className="shortcuts">
-                {shortcuts.map(([n, hint, Icon]) => (
-                  <button
-                    className={
-                      "card " + (n === "Scan Printout" ? "primary" : "")
-                    }
-                    key={n}
-                    disabled={
-                      movie.archived &&
-                      n !== "Closing Report" &&
-                      n !== "Records"
-                    }
-                    onClick={() => navigate(n)}
-                  >
-                    <Icon />
-                    <span>
-                      {n}
-                      <small>{hint}</small>
-                    </span>
-                  </button>
-                ))}
+                {shortcuts
+                  .filter(
+                    ([n]) =>
+                      !pending ||
+                      (n !== "Scan Printout" && n !== "Manual Entry"),
+                  )
+                  .map(([n, hint, Icon]) => (
+                    <button
+                      className={
+                        "card " + (n === "Scan Printout" ? "primary" : "")
+                      }
+                      key={n}
+                      disabled={
+                        movie.archived &&
+                        n !== "Closing Report" &&
+                        n !== "Records"
+                      }
+                      onClick={() => navigate(n)}
+                    >
+                      <Icon />
+                      <span>
+                        {n}
+                        <small>{hint}</small>
+                      </span>
+                    </button>
+                  ))}
               </div>
             </>
           )}
@@ -415,6 +462,7 @@ function App({ uid }: { uid: string }) {
             page === "Closing Report" &&
             (current ? (
               <>
+                {prompt}
                 <select
                   aria-label="Reporting date"
                   value={current.id}
@@ -475,27 +523,41 @@ function App({ uid }: { uid: string }) {
               <Sheet movie={movie} reports={live} onReview={review} />
             )}
             {page === "Scan Printout" && movie && (
-              <Scan
-                pricing={movie}
-                onResult={(file, turns, reading) =>
-                  review({
-                    file,
-                    turns,
-                    reading,
-                    ...(reading
-                      ? {
-                          r: reading.r,
-                          sr: reading.sr,
-                          pwd: reading.pwd,
-                          specials: reading.specials,
-                          official: reading.official,
-                          screens: reading.screens,
-                          date: reading.date,
-                        }
-                      : {}),
-                  })
-                }
-              />
+              <>
+                {requested && <h2>Printout for {displayDate(requested)}</h2>}
+                <Scan
+                  pricing={movie}
+                  onResult={(file, turns, reading) => {
+                    const mismatch =
+                      requested && reading?.date && requested !== reading.date;
+                    review({
+                      file,
+                      turns,
+                      reading: mismatch
+                        ? {
+                            ...reading,
+                            warnings: [
+                              `You asked for ${shortDate(requested)}, but the scan shows ${shortDate(reading.date)}. Check the report date before saving.`,
+                              ...reading.warnings,
+                            ],
+                          }
+                        : reading,
+                      ...(requested ? { date: requested } : {}),
+                      ...(reading
+                        ? {
+                            r: reading.r,
+                            sr: reading.sr,
+                            pwd: reading.pwd,
+                            specials: reading.specials,
+                            official: reading.official,
+                            screens: reading.screens,
+                            date: reading.date || requested || "",
+                          }
+                        : {}),
+                    });
+                  }}
+                />
+              </>
             )}
           </Suspense>
         </>
@@ -515,6 +577,14 @@ function App({ uid }: { uid: string }) {
       </nav>
     </div>
   );
+}
+function displayDate(date: string) {
+  return new Date(date).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 function Audit({ id }: { id: string }) {
   const [logs, set] = useState<string[]>([]);

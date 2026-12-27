@@ -47,6 +47,8 @@ test("verify the sideways distributor report locally without uploading the photo
   await page.getByLabel("Username").fill("demo");
   await page.getByLabel("Password", { exact: true }).fill("demo-password");
   await button("Log In").click();
+  await expect(button("A Perfect Marriage")).toBeVisible();
+  await page.clock.setFixedTime(new Date("2026-12-28T01:00:00Z"));
   await button("A Perfect Marriage").click();
   await button("Scan Printout").click();
   await page
@@ -56,6 +58,9 @@ test("verify the sideways distributor report locally without uploading the photo
   await expect(page.getByLabel("Report date")).toHaveValue("2026-12-26", {
     timeout: 90000,
   });
+  await expect(page.getByText(/You asked for 12\/25\/26/)).toContainText(
+    "12/26/26",
+  );
   for (const [field, value] of [
     ["Screens", "4"],
     ["Regular (R)", "202"],
