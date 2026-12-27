@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closing, calculate, cumulative, money } from "../src/domain.ts";
+import {
+  closing,
+  calculate,
+  cumulative,
+  money,
+  latestClosing,
+} from "../src/domain.ts";
 const movie = {
   id: "1",
   price: 299,
@@ -58,7 +64,10 @@ test("closing lists only today's special ticket counts, including free passes", 
     ],
   };
   const report = closing(movie, passes, []);
-  assert.match(report, /PWD= 14\nMMFF Monitoring Pass= 3\nMTRCB Pass= 3\nG= 128,819.20/);
+  assert.match(
+    report,
+    /PWD= 14\nMMFF Monitoring Pass= 3\nMTRCB Pass= 3\nG= 128,819.20/,
+  );
   assert.match(report, /TA= 447\n/);
   const next = { ...day, id: "2", date: "2026-12-26" };
   const standard = closing(movie, next, [passes]);
@@ -101,6 +110,28 @@ test("correcting day two updates day five without rewriting daily sales", () => 
     closing(movie, rows[0], rows),
     /TDG= 128,809.20\nTDN= 117,099.27\nTA= 441/,
   );
+});
+test("backfills and corrections refresh latest closing without changing daily lines", () => {
+  const later = { ...day, id: "27", date: "2026-12-27", sr: 0, pwd: 0, r: 2 };
+  const first = {
+    ...later,
+    id: "26",
+    date: "2026-12-26",
+    r: 1,
+    specials: [{ name: "Guest", qty: 3, price: 0, included: false }],
+  };
+  const result = latestClosing(movie, first, [later]);
+  assert.equal(result.row.id, "27");
+  assert.doesNotMatch(result.text, /Guest/);
+  assert.match(result.text, /TDG= 897.00\nTDN= 815.45\nTA= 6/);
+  const rows = [
+    later,
+    first,
+    { ...day, id: "28", date: "2026-12-28", voided: true },
+  ];
+  const updated = latestClosing(movie, { ...first, r: 2 }, rows);
+  assert.match(updated.text, /TDG= 1,196.00\nTDN= 1,087.27\nTA= 7/);
+  assert.match(closing(movie, first, rows), /TDG= 299.00\nTDN= 271.82\nTA= 4/);
 });
 test("retain fractional unit prices for independent discounts until display", () => {
   const row = {

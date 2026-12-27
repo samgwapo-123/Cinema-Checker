@@ -136,11 +136,34 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   });
   await expect(page.locator("pre")).toContainText("TDG= 4,320.00");
   await expect(page.locator("pre")).toContainText("TA= 18");
+  await expect(page.locator("pre")).toContainText("Guest= 3");
   if (live) {
     await page.reload();
     await button("Records").click();
     await expect(button("Edit")).toHaveCount(1, { timeout: 20000 });
     await expect(page.getByText(/4,320.00 gross/)).toBeVisible();
-  } else expect(rows).toHaveLength(1);
+  } else {
+    expect(rows).toHaveLength(1);
+    await button("Home").click();
+    await button("QA screening").click();
+    await button("Manual Entry").click();
+    await fill("Report date", "2026-12-24");
+    await fill("Screens", "4");
+    await fill("Regular (R)", "1");
+    await fill("Senior (SR)", "0");
+    await fill("PWD", "0");
+    await page.getByText(/I verified/).click();
+    await expect(page.getByText(/latest closing for/)).toBeVisible();
+    await button("Save & Copy").click();
+    await expect(page.getByRole("status")).toContainText("Saved and copied");
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("12/25/26");
+    expect(copied.replaceAll("\r\n", "\n")).toContain(
+      "TDG= 4,620.00\nTDN= 4,200.00\nTA= 19",
+    );
+    await page.getByLabel("Reporting date").selectOption(rows[1].id);
+    await expect(page.locator("pre")).toContainText("TA= 1");
+    await expect(page.locator("pre")).not.toContainText("Guest");
+  }
   expect(errors).toEqual([]);
 });

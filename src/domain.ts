@@ -118,6 +118,24 @@ function specialTicketLines(specials: Special[]) {
   return Array.from(categories.values(), ({ name, qty }) => `${name}= ${qty}`);
 }
 
+// Recalculate the latest closing even when the just-verified day was earlier.
+export function latestClosing(movie: Movie, entry: Report, rows: Report[]) {
+  if (!entry.verified || entry.voided || entry.assignment_id !== movie.id)
+    throw Error("Verify the record first.");
+  const updated = [...rows.filter((r) => r.id !== entry.id), entry];
+  const latest = updated.reduce(
+    (last, r) =>
+      r.assignment_id === movie.id &&
+      r.verified &&
+      !r.voided &&
+      r.date > last.date
+        ? r
+        : last,
+    entry,
+  );
+  return { row: latest, text: closing(movie, latest, updated) };
+}
+
 export function closing(movie: Movie, row: Report, rows: Report[]) {
   if (!row.verified || row.voided || row.assignment_id !== movie.id)
     throw Error("Verify the record first.");

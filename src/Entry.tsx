@@ -5,7 +5,8 @@ import {
   calculate,
   ticketCount,
   cinemaLabel,
-  closing,
+  latestClosing,
+  shortDate,
   money,
   subtotal,
   today,
@@ -263,6 +264,7 @@ export default function Entry({
       </fieldset>
     );
   }
+  const latest = ready && verified ? latestClosing(m, row, rows) : undefined;
   return (
     <form
       onSubmit={(e) => {
@@ -443,8 +445,16 @@ export default function Entry({
               </small>
             )}
           </article>
-          {ready && verified && (
-            <Preview report={closing(m, row, rows)} copy={copy} />
+          {latest && (
+            <>
+              {latest.row.id !== row.id && (
+                <p>
+                  Saving {shortDate(row.date)} will update the totals and copy
+                  the latest closing for {shortDate(latest.row.date)}.
+                </p>
+              )}
+              <Preview report={latest.text} copy={copy} />
+            </>
           )}
           <button
             className="primary"

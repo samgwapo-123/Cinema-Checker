@@ -19,6 +19,7 @@ import { MovieForm, Movies } from "./Movies";
 import { db, loadLedger, saveMovie, persist, message } from "./data";
 import {
   closing,
+  latestClosing,
   cumulative,
   cinemaLabel,
   money,
@@ -168,9 +169,10 @@ function App({ uid }: { uid: string }) {
         setVoids(false);
         return;
       }
-      pick(saved.id);
+      const latest = latestClosing(assignment, saved, result.rows);
+      pick(latest.row.id);
       show("Closing Report");
-      await copy(closing(assignment, saved, result.rows), true);
+      await copy(latest.text, true);
     });
   }
   const home = page === "Home";
