@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 const live = process.env.CINEMA_LIVE === "1";
+const preview = process.env.CINEMA_PREVIEW === "1";
+if (preview && live) throw Error("Offline tests require simulated accounts.");
 if (live) {
   process.loadEnvFile(".env.qa");
   if (!process.env.QA_A || !process.env.QA_PASS_A)
@@ -15,7 +17,10 @@ export default defineConfig({
     permissions: ["clipboard-read", "clipboard-write"],
   },
   webServer: {
-    command: "npm run dev -- --host 127.0.0.1 --port 4186 --strictPort",
+    command:
+      "npm run " +
+      (preview ? "preview" : "dev") +
+      " -- --host 127.0.0.1 --port 4186 --strictPort",
     url: "http://127.0.0.1:4186",
     env: live
       ? {}
