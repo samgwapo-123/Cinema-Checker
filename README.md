@@ -36,7 +36,7 @@ Use this guide for setup and daily work. See [financial rules](RULES.md) for cal
 ## Verification
 Run `npm test` for calculations, spreadsheet round trips, image constraints and PostgreSQL tests. Run `npm run e2e` with Chrome on Windows or Playwright Chromium elsewhere. By default the browser test uses a simulated endpoint. Run `npm run build` for strict type checking and production assets.
 
-To run the local reference-photo tests, set `CHECKER_PHOTO` to the image file path before running `npm run e2e -- --workers=1`. Set `CHECKER_FOLDED` to the December 25 folded printout for the second sample. Use `npm run e2e -- printout --workers=1` for scanner and camera checks. Keep images outside Git.
+To run the local reference-photo tests, set `CHECKER_PHOTO` to the image file path before running `npm run e2e -- --workers=1`. Set `CHECKER_FOLDED` to the December 25 folded printout for the second sample. Set `CHECKER_MIXED` to the December 27 screenshot with different ticket groups per screening. Use `npm run e2e -- printout --workers=1` for scanner and camera checks. Keep images outside Git.
 
 ### Optional live QA
 
