@@ -84,7 +84,8 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
       const date = legacy
         ? sheet["G" + row]?.v
         : new Date((serial - 25569) * 86400000).toISOString().slice(0, 10);
-      const key = legacy ? date : "Day " + (idx + 1);
+      const label = sheet["A" + (row - 1)]?.v ?? "Day " + (idx + 1);
+      const key = legacy ? date : label;
       const [r, sr, pwd] = values;
       const specials =
         sheet["A" + (row + 2)]?.v === "Unit price"
@@ -94,7 +95,7 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
         specials.push(...readSpecials(overflow.get(key)!));
       if (values.every((v) => v === undefined) && !specials?.length) return;
       options.push({
-        label: name + " · Day " + (idx + 1),
+        label: name + " · " + label,
         quantities: { r, sr, pwd },
         date: typeof date === "string" ? date : undefined,
         price: sheet.C1?.v,

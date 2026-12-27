@@ -281,7 +281,6 @@ export default function Sheet({ movie, reports, onReview }: Props) {
         Reporting date
         <input
           type="date"
-          min={movie.start_date}
           max={movie.end_date ?? undefined}
           value={date}
           onChange={(e) => {

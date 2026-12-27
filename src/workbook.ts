@@ -20,6 +20,7 @@ export function weekOf(start: string, date: string) {
   const day = ((offset % 7) + 7) % 7;
   return {
     day,
+    firstDay: offset - day + 1,
     dates: dayRows.map((_, i) =>
       new Date(Date.parse(date) + (i - day) * millis)
         .toISOString()
@@ -88,7 +89,16 @@ export function makeWeek(
   date: string,
   imported?: Inputs,
 ) {
-  const { day, dates } = weekOf(movie.start_date, date);
+  const active = reports.filter(
+    (r) => r.assignment_id === movie.id && r.verified && !r.voided,
+  );
+  // Preview an earlier entry in its eventual position before it is saved.
+  const start = active.length
+    ? active.reduce((first, r) => (r.date < first ? r.date : first), date)
+    : date < movie.start_date
+      ? date
+      : movie.start_date;
+  const { day, dates, firstDay } = weekOf(start, date);
   const cells: Grid = {};
   function put(
     ref: string,
@@ -128,13 +138,8 @@ export function makeWeek(
   let admissions = String(past.admissions);
   let overflowRow = 69;
   dayRows.forEach((row, i) => {
-    const report = reports.find(
-      (r) =>
-        r.assignment_id === movie.id &&
-        r.verified &&
-        !r.voided &&
-        r.date === dates[i],
-    );
+    const report = active.find((r) => r.date === dates[i]);
+    const label = "Day " + (firstDay + i);
     const pricing = report ?? movie;
     const entries = i === day && imported ? imported : report;
     const total = row + 6;
@@ -166,7 +171,7 @@ export function makeWeek(
       put("C" + (row + j), entries?.[key], i === day ? "input" : "plain");
       amounts(row + j, unitPrices[j] + "*C" + (row + j));
     });
-    put("A" + (row - 1), "Day " + (i + 1), "day");
+    put("A" + (row - 1), label, "day");
     put("A" + (row + 2), "Unit price", "heading");
     const passes =
       (i === day ? imported?.specials : undefined) ?? report?.specials ?? [];
@@ -191,7 +196,7 @@ export function makeWeek(
       cells["B" + n] = { value: pass.name, style: "plain", money: false };
       put("C" + n, pass.qty);
       amounts(n, pass.included ? "0" : "A" + n + "*C" + n);
-      put("G" + n, "Day " + (i + 1));
+      put("G" + n, label);
     }
     if (more.length) put("A" + total, "See row " + overflowStart, "heading");
     const sumDay = (col: string) =>

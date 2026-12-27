@@ -54,6 +54,34 @@ test("Weekly view carries forward verified totals and keeps historical prices", 
   assert.equal(next.cells.G11.formula, "128809.2+D11");
   assert.equal(next.cells.I11.formula, "441+C11");
 });
+test("backfilling Dec 26 shifts Dec 27 to Day 2 in the grid and export", () => {
+  const later = { ...record, date: "2026-12-27", r: 27 };
+  const earlier = { ...record, date: "2026-12-26", r: 26 };
+  const assignment = { ...movie, start_date: later.date };
+  assert.equal(
+    makeWeek(assignment, [later], later.date).cells.B4.value,
+    "12/27/26",
+  );
+  const rows = [later, earlier, { ...record, voided: true }];
+  const { cells, row } = makeWeek(assignment, rows, later.date);
+  assert.equal(row, 13);
+  assert.equal(cells.A4.value, "Day 1");
+  assert.equal(cells.B4.value, "12/26/26");
+  assert.equal(cells.B12.value, "12/27/26");
+  assert.equal(cells.G19.formula, "G11+D19");
+  assert.equal(cells.I19.formula, "I11+C19");
+  assert.deepEqual(
+    importDays(exportWeek(cells)).map((d) => [d.date, d.quantities.r]),
+    [
+      [earlier.date, 26],
+      [later.date, 27],
+    ],
+  );
+  assert.equal(
+    makeWeek(assignment, rows, "2027-01-02").cells.A4.value,
+    "Day 8",
+  );
+});
 test("Counts require three explicit non-negative whole numbers", () => {
   assert.deepEqual(readCounts([0, 1, 2]), { r: 0, sr: 1, pwd: 2 });
   for (const n of [null, undefined, -1, 0.25, "123", NaN])
