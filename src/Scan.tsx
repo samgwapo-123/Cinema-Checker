@@ -2,6 +2,7 @@ import type { Pricing } from "./domain";
 import type { Reading } from "./printout";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImageUp, ScanText } from "lucide-react";
+import { CameraCapture } from "./CameraCapture";
 import { acceptedImages, imageError, readPrintout } from "./ocr";
 
 type Props = {
@@ -13,7 +14,7 @@ export default function Scan({ onResult, pricing }: Props) {
   const [turns, rotate] = useState(0);
   const [portrait, setPortrait] = useState(false);
   const angle = turns - (portrait ? 1 : 0);
-  const camera = useRef<HTMLInputElement>(null);
+  const [camera, openCamera] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const running = useRef<AbortController | null>(null);
   const [file, setFile] = useState<File>();
@@ -31,9 +32,9 @@ export default function Scan({ onResult, pricing }: Props) {
     };
   }, [file]);
 
-  function choose(input: HTMLInputElement) {
-    const image = input.files?.[0];
-    input.value = "";
+  function choose(image?: File, problem = "") {
+    openCamera(false);
+    setError(problem);
     if (!image) return;
     const warning = imageError(image);
     setError(warning ?? "");
@@ -101,8 +102,11 @@ export default function Scan({ onResult, pricing }: Props) {
     type: "file",
     accept: acceptedImages.join(","),
     hidden: true,
-    onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
-      choose(event.currentTarget),
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+      const image = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      choose(image);
+    },
   };
 
   return (
@@ -112,72 +116,76 @@ export default function Scan({ onResult, pricing }: Props) {
         the text is upright. Text recognition runs on this device. Check every
         figure before saving.
       </p>
-      <input
-        {...picker}
-        ref={camera}
-        capture="environment"
-        aria-label="Capture printout"
-      />
-      <input {...picker} ref={upload} aria-label="Choose printout" />
-      {file && preview ? (
-        <div className="printout-frame">
-          <img
-            src={preview}
-            onLoad={(e) =>
-              setPortrait(
-                e.currentTarget.naturalHeight > e.currentTarget.naturalWidth,
-              )
-            }
-            style={{ transform: "rotate(" + angle * 90 + "deg)" }}
-            alt="Original printout"
-            className={angle % 2 ? "sideways" : undefined}
-            onError={() => {
-              setFile(undefined);
-              setError("Cannot open this image. Choose another photo.");
-            }}
-          />
-        </div>
-      ) : (
-        <div className="grid place-items-center gap-2 rounded-xl border border-dashed border-emerald-700 bg-emerald-50 py-12 text-emerald-950">
-          <ScanText size={52} strokeWidth={1.4} />
-          <small>JPG, PNG or WebP up to 10 MB</small>
-        </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {status ? (
-        <>
-          <p role="status">{status}</p>
-          <button type="button" onClick={cancel}>
-            Stop scanning
-          </button>
-        </>
+      {camera ? (
+        <CameraCapture finish={choose} />
       ) : (
         <>
-          {file && (
+          <input {...picker} ref={upload} aria-label="Choose printout" />
+          {file && preview ? (
+            <div className="printout-frame">
+              <img
+                src={preview}
+                onLoad={(e) =>
+                  setPortrait(
+                    e.currentTarget.naturalHeight >
+                      e.currentTarget.naturalWidth,
+                  )
+                }
+                style={{ transform: "rotate(" + angle * 90 + "deg)" }}
+                alt="Original printout"
+                className={angle % 2 ? "sideways" : undefined}
+                onError={() => {
+                  setFile(undefined);
+                  setError("Cannot open this image. Choose another photo.");
+                }}
+              />
+            </div>
+          ) : (
+            <div className="grid place-items-center gap-2 rounded-xl border border-dashed border-emerald-700 bg-emerald-50 py-12 text-emerald-950">
+              <ScanText size={52} strokeWidth={1.4} />
+              <small>JPG, PNG or WebP up to 10 MB</small>
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {status ? (
             <>
-              <button type="button" onClick={() => rotate((t) => (t + 1) % 4)}>
-                Rotate photo
-              </button>
-              <button
-                type="button"
-                className="primary"
-                onClick={() => scan(file)}
-              >
-                Use Photo
-              </button>
-              <button type="button" onClick={() => onResult(file, angle)}>
-                Enter manually with photo
+              <p role="status">{status}</p>
+              <button type="button" onClick={cancel}>
+                Stop scanning
               </button>
             </>
+          ) : (
+            <>
+              {file && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => rotate((t) => (t + 1) % 4)}
+                  >
+                    Rotate photo
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => scan(file)}
+                  >
+                    Use Photo
+                  </button>
+                  <button type="button" onClick={() => onResult(file, angle)}>
+                    Enter manually with photo
+                  </button>
+                </>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <button type="button" onClick={() => openCamera(true)}>
+                  <Camera size={20} /> {file ? "Retake" : "Take Photo"}
+                </button>
+                <button type="button" onClick={() => upload.current?.click()}>
+                  <ImageUp size={20} /> Upload
+                </button>
+              </div>
+            </>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <button type="button" onClick={() => camera.current?.click()}>
-              <Camera size={20} /> {file ? "Retake" : "Take Photo"}
-            </button>
-            <button type="button" onClick={() => upload.current?.click()}>
-              <ImageUp size={20} /> Upload
-            </button>
-          </div>
         </>
       )}
     </section>

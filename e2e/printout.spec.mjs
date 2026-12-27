@@ -30,9 +30,43 @@ test("a stalled scanner stops and lets the checker enter figures manually", asyn
   expect(writes).toEqual([]);
 });
 
-async function openPhoto(page, virtualClock) {
+test("in-app camera releases the stream before review and on cancellation", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 3000;
+      canvas.height = 1500;
+      const stream = canvas.captureStream(5);
+      window.captureTrack = stream.getVideoTracks()[0];
+      canvas.getContext("2d").fillRect(0, 0, 3000, 1500);
+      return stream;
+    };
+  });
+  const { button, writes } = await openPhoto(page, false, true);
+  await button("Take Photo").click();
+  await button("Capture photo").click();
+  await expect(page.getByAltText("Original printout")).toHaveJSProperty(
+    "naturalWidth",
+    2200,
+  );
+  expect(await page.evaluate(() => window.captureTrack.readyState)).toBe(
+    "ended",
+  );
+  await button("Retake").click();
+  await expect(button("Capture photo")).toBeEnabled();
+  await button("Cancel camera").click();
+  expect(await page.evaluate(() => window.captureTrack.readyState)).toBe(
+    "ended",
+  );
+  await expect(button("Use Photo")).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+async function openPhoto(page, virtualClock, camera = false) {
   test.skip(
-    !process.env.CHECKER_PHOTO || process.env.CINEMA_LIVE === "1",
+    (!camera && !process.env.CHECKER_PHOTO) || process.env.CINEMA_LIVE === "1",
     "Local reference photo and simulated backend required",
   );
   const writes = [];
@@ -81,6 +115,7 @@ async function openPhoto(page, virtualClock) {
   await expect(button("A Perfect Marriage")).toBeVisible();
   await button("A Perfect Marriage").click();
   await button("Scan Printout").click();
+  if (camera) return { button, writes };
   await page
     .getByLabel("Choose printout")
     .setInputFiles(process.env.CHECKER_PHOTO);
