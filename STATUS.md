@@ -8,14 +8,14 @@
 
 ## Live Supabase verification
 
-Cinema_Checker has three migrations and the checker-auth Edge Function deployed. The local app uses the project's publishable key from ignored .env.local. Live Chrome tests passed registration without email verification, password reset by code, login, replacing codes, signing out and the reporting workflow through the reload after a spreadsheet correction. Two disposable users tested private images, denied access, duplicate and stale saves, financial validation, independent assignments, historical pricing, audit history and void/restore.
+Cinema_Checker has four migrations and the checker-auth Edge Function deployed. The local app uses the project's publishable key from ignored .env.local. Live Chrome tests passed registration without email verification, password reset by code, login, replacing codes, signing out and the reporting workflow through the reload after a spreadsheet correction. Two disposable users tested private images, denied access, duplicate and stale saves, financial validation, independent assignments, historical pricing, audit history and void/restore.
 
 Cleanup checks found zero QA accounts, assignments, images or temporary policies. All eight public application tables have RLS. The security advisor flags the two server-only tables with no client policies. This intentionally denies browser reads and writes. Health checks were clear. Performance reported two unused indexes.
 
 ## Still to verify
-- Obtain a redacted real printout before implementing field mapping and confidence flags. Confirm any advance or fee rules. Current OCR is raw text with manual verification. Test physical camera capture on target phones.
+- Test camera capture on target phones and additional formats. The supplied sideways Detailed Distributors Report passed local upload, OCR, field review and closing preview with a simulated API. New layouts and advance or fee rules need more examples.
 - Verify real email delivery, redirect configuration and physical cross-device use. Email verification and reset callbacks passed with simulated email links. No test mail was sent.
-- Test the exported file in the intended Excel version. Import transfers ticket counts one day at a time. The app does not recreate arbitrary workbooks, macros or extra sheets.
+- Test the exported file in the intended Excel version. Import transfers ticket counts and supported pass rows one day at a time. The app does not recreate arbitrary workbooks, macros or extra sheets.
 - Verify HTTPS installation and clipboard access on the intended Vercel deployment. The offline screen cannot submit reports.
 
 ## Commit guide
@@ -50,3 +50,11 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 | e7e5a38 | Deployed username authentication and recovery through Supabase. |
 | c4d150f | Added the profile, printable codes, login and email-link screens. |
 | 0831abb | Exercised both the live accounts and simulated email callbacks. |
+| bc80143 | Documented profile and recovery settings. |
+| 28aebf5 | Made the movie list Home and separated each movie's actions. |
+| b2c4a3a | Detected and parsed distributor ticket tables. |
+| a8af72a | Prefilled editable scan results and included free passes in admissions. |
+| 7f698c5 | Added three editable pass rows per day, formulas and Excel round trips. |
+| b782493 | Protected calculated cells and waited for the grid before allowing corrections. |
+| 196c42a | Enforced the same admission calculation in reports and the Supabase save function. |
+| 10e96b3 | Verified the supplied photo locally through the closing preview. |

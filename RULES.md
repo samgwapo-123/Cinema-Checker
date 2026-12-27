@@ -1,10 +1,11 @@
-# Workbook findings and implementation plan
+# Workbook and reporting rules
 
 Six tabs share the TOP GROSS template. In Perfect Marriage, C1 = 299, C2 = C1 × 0.8. C5:C7 are 390, 37 and 14. C11 adds those three. D11 adds their gross sales. Tax divides gross by 1.1 then multiplies by 0.1. Net subtracts unrounded tax. Keep full precision through accumulation and display two decimals. Never seed new assignments from these values.
 
-The checker confirmed ADM is the admission price, #SCREENS counts that day's showings and TA counts tickets since day one. Pass pricing depends on the printout. Explicitly confirm each unit price, whether sales are already counted and the day's total admissions with passes. A single prefilled multiplier in D26 cannot establish a general price. No automatic advance or fee adjustments. Review any mismatch against the official amount. Reports use calculated gross.
+The checker confirmed ADM is the admission price, #SCREENS counts that day's showings and TA counts tickets since day one. Pass pricing depends on the printout. A row contributes its quantity to TA even when the price is blank or zero. Included sales contribute no additional gross. The printed price determines a separate pass's subtotal. No automatic advance or fee adjustments. Reports use calculated gross.
 
-1. Set up strict React, private Supabase storage, ownership policies and transactional records.
-2. Connect assignments, verified entry, corrections and closing text to one ledger.
-3. Stage workbook edits and imports through verification. Add local scan review, pending actual printout samples.
-4. Check builds, financial examples, isolation, browser flows and installability.
+## Detailed Distributors Report
+
+Read one reporting date and count distinct showing times. Use ticket-type lines for quantities and unit prices. Day Total is a cross-check, and the repeated screen total must never be added again. One unclear standard ticket quantity can be proposed for review only if the line gross, admissions and total sales all agree. Check the original photo before saving.
+
+The supplied 26 December 2026 example has four showings, 202 regular, 41 senior, 9 PWD and 3 monitoring passes at ₱0.00. That totals 255 admissions and ₱72,358.00 gross. The printed net is ₱65,780.14. The workbook gives ₱65,780.00 from daily gross. Show the difference and require acknowledgment before saving. Do not assume the cause of the discrepancy.

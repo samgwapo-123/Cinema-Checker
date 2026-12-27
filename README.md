@@ -4,9 +4,9 @@ Record ticket counts for each movie assignment, verify printouts and copy a dail
 
 ## Local setup
 1. Use Node 24 and npm. Run `npm ci` in this directory. Installation needs npm registry and [SheetJS CDN](https://docs.sheetjs.com/docs/installation/frameworks/) access.
-2. Cinema_Checker already has all three migrations and the checker-auth Edge Function. For a fresh project with email Auth enabled, apply [the migrations](supabase/migrations/) in filename order and deploy [checker-auth](supabase/functions/checker-auth/index.ts) using [its configuration](supabase/config.toml). Keep cinema_private outside the exposed Data API schemas. The Edge Function verifies private requests itself and needs Supabase’s built-in server credentials.
+2. Cinema_Checker already has all four migrations and the checker-auth Edge Function. For a fresh project with email Auth enabled, apply [the migrations](supabase/migrations/) in filename order and deploy [checker-auth](supabase/functions/checker-auth/index.ts) using [its configuration](supabase/config.toml). Keep cinema_private outside the exposed Data API schemas. The Edge Function verifies private requests itself and needs Supabase’s built-in server credentials.
 3. Copy .env.example to .env.local. Supply VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY. Only browser-safe publishable credentials belong here. Restart after changes.
-4. Run `npm run dev`. Create an account, save the four codes and log in with your username and password. Add your first movie. Home remembers your last assignment on this device.
+4. Run `npm run dev`. Create an account, save the four codes and log in with your username and password. Add your first movie. Home lists active and archived movies. Open a movie for its scanner, manual entry, workbook, reports and records.
 
 ## Signing in and recovering access
 
@@ -16,14 +16,17 @@ Record ticket counts for each movie assignment, verify printouts and copy a dail
 - Configure the Auth Site URL and allowed redirect URLs for the exact app origins, including http://localhost:5173/ for local use. Supabase’s [default email service](https://supabase.com/docs/guides/auth/auth-smtp) limits recipients to project team addresses. Configure custom SMTP before offering email verification to other checkers. Code recovery works without SMTP.
 
 ## Reporting
-- Select Manual Entry or Scan Printout. Check the date, today's screenings and every ticket count. Enter zero for a category with no sales. Scans show original and raw local OCR text. Transcribe the figures until a real printout parser is validated.
-- Enter pass quantity and price from the printout, including zero when applicable. Indicate if the pass sale is already counted and confirm total tickets. Official gross is a cross-check. Resolve differences before accepting calculated sales.
+- Choose Scan Printout for a single-day Detailed Distributors Report. Include the ticket table and Day Total. Rotate until upright. The scanner groups ticket types across showings, separates passes by price and flags uncertain readings. Check the draft against the photo. Manual Entry works without a photo.
+- Count each person in one ticket row. Every quantity counts toward admissions. Free passes have a zero price. A sale already reflected in another amount can be marked as included, which affects gross only. Resolve differences with the official totals before accepting calculated figures.
 - Verify to preview. Save & Copy waits for the database, reloads totals and copies closing text. If clipboard access is denied use Copy Report or select the text. Records supports date corrections, history, void and restore. Report headers use current assignment details. Prices and discounts stay with the original record.
-- Open Excel shows a seven-day block anchored to the assignment start. Select a date, edit its three green quantity cells or import one TOP GROSS day from .xlsx (5 MB maximum). Review day transfers counts to the same verification screen. Reconcile passes, screens and official figures there. Save before exporting a week. Export includes formulas and styles, with the selected day's quantity cells unlocked. Use a spreadsheet program with recalculation enabled.
+- Open Excel shows a seven-day block anchored to the assignment start. Select the date to edit, then change the green cells. Below PWD are three rows for unit price (A), name (B) and quantity (C). A blank unit price counts as free. Column G accepts Yes if the sale is already included. Additional categories after the first three are listed below the weekly summary and editable on Review day.
+- Save corrections through Review day. Export week unlocks the ticket inputs on all seven days and protects formulas. Import Excel reads one day at a time from a TOP GROSS .xlsx up to 5 MB. Extra tickets transfer in the new layout. Reconcile legacy passes, screens and official figures on review. Use a spreadsheet program with recalculation enabled.
 - Settings → Refresh records fetches changes from other devices. After a network interruption retry the same report without changes. For version conflicts refresh and reopen the record to reconcile edits. Failed saves can leave an unreferenced private upload because object storage and PostgreSQL are separate.
 
 ## Verification and deployment
 Run `npm test` for calculations, spreadsheet round trips, image constraints and PostgreSQL tests. Run `npm run e2e` with Chrome on Windows or Playwright Chromium elsewhere. By default the browser test uses a simulated endpoint. Run `npm run build` for strict type checking and production assets.
+
+To run the local reference-photo test, set CHECKER_PHOTO to the image file path before running the simulated browser suite. Keep images outside Git.
 
 ### Optional live QA
 
