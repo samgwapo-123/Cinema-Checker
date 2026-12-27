@@ -1,12 +1,29 @@
-# Cinema Checker delivery
+# Cinema Checker status
+
+Application baseline at `c53e439`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
+
+| Area | State | Evidence or remaining work |
+| --- | --- | --- |
+| Reporting and Excel | Implemented | Backdated entries reorder day blocks. Save & Copy refreshes the latest closing. The date selector preserves historical totals. |
+| Missing reports | Implemented | A modal asks for the earliest missing day, supports scan or manual entry, and resumes after dismissal. This is an in-app dialog, independent of installation. |
+| Printout preview | Implemented | Rotated photos fit the scan and review frames. The layout fix leaves OCR input unchanged. |
+| Supabase | Previously deployed | See the historical live checks below. Recent browser tests used a simulated backend. |
+| Mobile installation | Planning | Manifest, icons and offline notice exist. Hosting, install guidance and real-device validation are open. |
+| Current work | Planning only | Hosting choice and installation policy are pending. No rollout implementation is underway. |
 
 ## Local verification
-- Strict TypeScript and production Vite build. The spreadsheet chunk is about 7 MB before compression, lazy-loaded on Open Excel.
+- **Latest browser run.** Three simulated tests passed (missing reports, closing and workbook, email callbacks). The live-only account test was skipped. The photo test timed out after 90 seconds waiting for the review date. An isolated rerun of `npm run e2e -- printout` with the same local `CHECKER_PHOTO` passed in 36.2 seconds. The cause is unknown. Recheck timing on target phones before rollout. No scanner code changed during this documentation update.
+- At this baseline, all 26 Node tests passed and the production build succeeded. Vite warned about large bundles. The figures below describe local results, with separate live checks recorded later in this document.
+- The Chrome reminder test uses December 28 in Manila. It checks December 25–27 in order, scan navigation, keyboard focus, Escape, deferral, reload and completion before today.
+- The reference-photo test uses a simulated backend and asserts that no report or photo is uploaded. It checks four rotations at 1280×900, 812×375 and 375×812 before running OCR once. It also checks review layout and the date mismatch warning. The photo yielded 202 regular, 41 senior, 9 PWD and 3 free monitoring passes, 255 admissions and ₱72,358 gross. The [printed net discrepancy](RULES.md) still requires acknowledgment.
+- The strict TypeScript and Vite build produced a 7,177,796-byte spreadsheet bundle before compression, loaded on Open Excel. The largest individual OCR asset was 3,905,767 bytes. Remeasure `dist` if dependencies change.
 - Node tests cover the exact closing text, rolling corrections, snapshot pricing, rounding, private records, duplicate protection, special tickets, OCR input constraints and Excel formula/style round trips.
 - Chrome at 375 px and 1280 px covers authentication, creating a movie, saving and copying, reload, correcting a record and editing the same day through Univer. Supabase requests use an in-memory fixture. PostgreSQL tests use PGlite with simulated Auth and Storage.
 - Original local references were read without edits. No sample rows are seeded. The weekly importer recognized 26 populated days in the reference workbook.
 
 ## Live Supabase verification
+
+These results come from an earlier live QA session. They document the state at that time. This documentation pass did not rerun live writes or check the current dashboard.
 
 Cinema_Checker has four migrations and the checker-auth Edge Function deployed. The local app uses the project's publishable key from ignored .env.local. Live Chrome tests passed registration without email verification, password reset by code, login, replacing codes, signing out and the reporting workflow through the reload after a spreadsheet correction. Two disposable users tested private images, denied access, duplicate and stale saves, financial validation, independent assignments, historical pricing, audit history and void/restore.
 
@@ -16,7 +33,15 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 - Test camera capture on target phones and additional formats. The supplied sideways Detailed Distributors Report passed local upload, OCR, field review and closing preview with a simulated API. New layouts and advance or fee rules need more examples.
 - Verify real email delivery, redirect configuration and physical cross-device use. Email verification and reset callbacks passed with simulated email links. No test mail was sent.
 - Test the exported file in the intended Excel version. Import transfers ticket counts and supported pass rows one day at a time. The app does not recreate arbitrary workbooks, macros or extra sheets.
-- Verify HTTPS installation and clipboard access on the intended Vercel deployment. The offline screen cannot submit reports.
+- Verify HTTPS installation, clipboard access, profile links and app updates on the approved host. Confirm real-device behavior for shared links opened from Messenger.
+
+## Rollout planning
+
+The user requested planning only for mobile distribution. No frontend host has been confirmed. The following items are proposals.
+
+1. **Hosting.** Evaluate Cloudflare Pages connected to GitHub with Supabase retained. Check current plan terms, build limits, asset sizes and projected photo storage before promising free operation. If Cloudflare is chosen, translate the security headers and service worker cache rule from [vercel.json](vercel.json) and verify the deployed responses.
+2. **Installation.** Decide whether browser access stays available. The recommendation is an optional first-visit prompt with a browser fallback, a Settings shortcut, Android installation when supported, iPhone instructions and guidance for in-app browsers. Suppress the prompt in standalone mode. Avoid competing with the missing-report dialog.
+3. **Updates and reliability.** Offer updates at safe points that preserve unsaved work. Consider compression only after original-quality OCR and check archived photo readability. Offline drafts, offline OCR, synchronization, conflict handling and optional notifications are later ideas. Assess private data protection and account switching before caching reports.
 
 ## Commit guide
 
@@ -35,7 +60,7 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 | 46e51ee | Added verification, pass handling and discrepancy checks. |
 | a455765 | Connected the dashboard, records, audit history and Save & Copy. |
 | 3d49eb9 | Added SheetJS imports and formatted weekly Excel exports. |
-| 550a46f | Added PWA installation, offline notice and Vercel configuration. |
+| 550a46f | Added the web manifest, icons, offline notice and Vercel configuration. |
 | f5fbb91 | Passed explicit discrepancy acknowledgments and cleaned category names. |
 | fea5f69 | Fixed grid focus, rendering and change detection. |
 | 8923d91 | Added the Chrome workflow test for phone and desktop. |
@@ -58,3 +83,16 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 | b782493 | Protected calculated cells and waited for the grid before allowing corrections. |
 | 196c42a | Enforced the same admission calculation in reports and the Supabase save function. |
 | 10e96b3 | Verified the supplied photo locally through the closing preview. |
+| 6513069 | Documented movie navigation, ticket pricing and printout verification. |
+| f73dfb1 | Listed special tickets only on the applicable closing date. |
+| 597d6bb | Moved dates beside day labels and simplified special-ticket rows. |
+| 74c6238 | Anchored workbook days to the earliest verified report. |
+| 56df355 | Refreshed the latest closing and clipboard after backdated saves. |
+| 89c5bdd | Explained historical closings and date ordering. |
+| 7f1fa6c | Calculated outstanding dates through yesterday in Manila. |
+| b5d894b | Guided scan and manual entry for missing days. |
+| e1550ed | Documented how to pause and resume missing reports. |
+| eed0e06 | Moved the missing-day reminder into a centered dialog. |
+| e480dfa | Tested dialog focus, dismissal and resumption. |
+| e389b76 | Contained rotated printouts on scan and review screens. |
+| c53e439 | Checked preview bounds at all four rotations before OCR. |
