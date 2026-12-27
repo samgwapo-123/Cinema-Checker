@@ -41,7 +41,7 @@ body:has(.report-reminder[open]) {
   gap: 10px;
   margin-top: 22px;
 }
-.shell .report-reminder button {
+.shell .report-reminder button, .login .report-reminder button {
   width: 100%;
   font-size: 16px;
   min-height: 50px;

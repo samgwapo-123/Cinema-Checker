@@ -30,8 +30,7 @@ import {
   type Report,
 } from "./domain";
 import "./style.css";
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  void navigator.serviceWorker.register("/sw.js");
+import { Install, OfflineAssets } from "./Install";
 
 const Sheet = lazy(() => import("./Sheet"));
 const Scan = lazy(() => import("./Scan"));
@@ -259,6 +258,8 @@ function App({ uid }: { uid: string }) {
           {(movie?.checker || "C").slice(0, 1).toUpperCase()}
         </button>
       </header>
+      <OfflineAssets home={home && !busy} />
+      {home && <Install />}
       {status && (
         <aside role="status" onClick={() => tell("")}>
           {status}
@@ -334,6 +335,7 @@ function App({ uid }: { uid: string }) {
           {page === "Settings" && (
             <article>
               <AccountProfile />
+              <Install settings />
               <p>Reporting time zone · Asia/Manila</p>
               <button
                 onClick={() =>

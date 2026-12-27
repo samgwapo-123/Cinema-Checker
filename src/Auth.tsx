@@ -4,6 +4,7 @@ import { Clapperboard } from "lucide-react";
 import { configured, db, message } from "./data";
 import { account, login, sendLink, finishLink, type Backup } from "./account";
 import { Codes, Password } from "./Profile";
+import { Install } from "./Install";
 
 const titles = {
   login: "Log In",
@@ -102,6 +103,7 @@ export default function Auth({
   }
   return (
     <main className="login">
+      {!opening && screen === "login" && !backup && <Install />}
       <section>
         {bannerUI}
         <Clapperboard size={44} className="mx-auto" />

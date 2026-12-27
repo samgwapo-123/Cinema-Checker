@@ -6,6 +6,8 @@
     "dev": "vite",
     "prebuild": "node scripts/ocr.mjs",
     "build": "tsc && vite build",
+    "postbuild": "node scripts/precache.mjs",
+    "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "e2e": "playwright test"
   },
