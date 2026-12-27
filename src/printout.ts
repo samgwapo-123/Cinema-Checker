@@ -31,11 +31,13 @@ const cash = String.raw`(?:\d{1,3}[., ]\d{3}|\d+)[., ]\d{2}|\d{3,}`;
 function amount(s: string) {
   return Number(s.replace(/\D/g, "")) / 100;
 }
-function category(name: string) {
-  const label = name.replace(/^REG\s+/i, "").trim();
+// REG is a prefix on discounted tickets too. Match whole category tokens
+// so a pass such as "School Pass" cannot turn into a senior ticket.
+export function category(name: string): Category | undefined {
+  const label = name.trim().replace(/^REG(?:ULAR)?(?=S8?C|PWD)/i, "");
+  if (/\bPWD(?:\d{1,3}%?)?\b/i.test(label)) return "pwd";
+  if (/\b(?:S8?C|SR|SENIOR)(?:\d{1,3}%?)?\b/i.test(label)) return "sr";
   if (/^REG(?:ULAR)?$/i.test(label)) return "r";
-  if (/^(SC|SR|SENIOR)\s*\d*%?$/i.test(label)) return "sr";
-  if (/^PWD\s*\d*%?$/i.test(label)) return "pwd";
 }
 function detail(line: string): Detail | undefined {
   const match = line.match(
@@ -81,7 +83,7 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
   let missing = false;
   for (const l of lines) {
     if (/\bDay Total\b/i.test(l)) break;
-    const time = l.match(/^([012]\d)[:.]([0-5]\d)\s+(?=\d{4}\s)/);
+    const time = l.match(/^([01]\d|2[0-3])[:. ]?([0-5]\d)\s+(?=\d{4}\s)/);
     if (time) times.add(time[1] + ":" + time[2]);
     const line = l.slice(time?.[0].length ?? 0);
     if (!/^\d{4}\s+[A-Za-z]/.test(line)) continue;
@@ -111,6 +113,25 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
     );
   for (const item of rows) {
     if (item.key) {
+      if (item.key !== "r") {
+        const rate =
+          item.key === "sr" ? pricing.sr_discount : pricing.pwd_discount;
+        const printed = item.name.match(
+          /\b(?:S8?C|SR|PWD|SENIOR)\s*(\d{1,3})%?$/i,
+        );
+        if (
+          (printed && Number(printed[1]) !== rate) ||
+          money(item.price) !== money(discounted(pricing.price, rate))
+        ) {
+          const warning =
+            "Check the " +
+            (item.key === "sr" ? "senior" : "PWD") +
+            " price. The printout differs from the movie’s " +
+            rate +
+            "% discount.";
+          if (!warnings.includes(warning)) warnings.push(warning);
+        }
+      }
       result[item.key] += item.qty;
       continue;
     }
