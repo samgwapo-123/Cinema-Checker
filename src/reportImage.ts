@@ -1,3 +1,4 @@
+import { traceRule } from "./curves.ts";
 // Detect the long horizontal rules of the distributor table. Measure slope
 // independently at the top and bottom to compensate for a tilted phone.
 export function tableImage(image: ImageBitmap, turns: number) {
@@ -16,8 +17,9 @@ export function tableImage(image: ImageBitmap, turns: number) {
   ctx.scale(scale, scale);
   ctx.drawImage(image, -image.width / 2, -image.height / 2);
   const pixels = ctx.getImageData(0, 0, w, h).data;
+  canvas.width = 0;
   const gray = new Uint8Array(w * h);
-  const sum = new Float64Array(w * h);
+  const sum = new Uint32Array(w * h);
   for (let y = 0; y < h; y++) {
     let acc = 0;
     for (let x = 0; x < w; x++) {
@@ -93,21 +95,32 @@ export function tableImage(image: ImageBitmap, turns: number) {
     throw Error("Table not found");
   const left = Math.min(...found.map((l) => l.left)),
     right = Math.max(...found.map((l) => l.right));
+  const curved = top.right - top.left < (right - left) * 0.75;
+  const curves = curved ? found.map((l) => traceRule(ink, w, l)) : null;
+  // The output canvas and its RGBA staging buffer coexist during sampling.
+  // Bound both even if background lines span the entire camera frame.
+  const zoom = Math.min(
+    curved ? 2 : 2.5,
+    Math.sqrt(5_000_000 / ((right - left) * (bottom.y - top.y))),
+  );
   const output = document.createElement("canvas");
-  const width = (output.width = Math.round((right - left) * 2.5));
-  const height = (output.height = Math.round((bottom.y - top.y) * 2.5));
-  const out = output.getContext("2d")!,
+  if (curved) output.dataset.curved = "true";
+  const width = (output.width = Math.round((right - left) * zoom));
+  const height = (output.height = Math.round((bottom.y - top.y) * zoom));
+  const out = output.getContext("2d", { willReadFrequently: curved })!,
     data = out.createImageData(width, height);
   for (let x = 0; x < width; x++) {
-    const u = left + x / 2.5;
+    const u = left + x / zoom;
     let n = 1;
     for (let y = 0; y < height; y++) {
-      const level = top.y + y / 2.5;
+      const level = top.y + y / zoom;
       while (n < found.length - 1 && level > found[n].y) n++;
       const a = found[n - 1],
         b = found[n],
         t = (level - a.y) / (b.y - a.y);
-      const v = level + (u - w / 2) * (a.slope * (1 - t) + b.slope * t);
+      const v = curves
+        ? curves[n - 1][Math.floor(u)] * (1 - t) + curves[n][Math.floor(u)] * t
+        : level + (u - w / 2) * (a.slope * (1 - t) + b.slope * t);
       if (Math.min(level - a.y, b.y - level) < 1.9) {
         data.data.fill(255, 4 * (y * width + x), 4 * (y * width + x + 1));
         continue;

@@ -1,6 +1,8 @@
 import { parseReport } from "./printout.ts";
 import type { Pricing } from "./domain";
 import { tableImage } from "./reportImage.ts";
+import { numericBands } from "./numericBands.ts";
+import { foldedReading } from "./folded.ts";
 export const acceptedImages = ["image/jpeg", "image/png", "image/webp"];
 
 export function imageError(file: Pick<File, "type" | "size">) {
@@ -16,12 +18,20 @@ export function scanSize(width: number, height: number) {
   return [width, height].map((side) => Math.max(1, Math.round(side * scale)));
 }
 
-async function preprocess(file: File, turns: number) {
+async function preprocess(file: File, turns?: number, size?: number[]) {
+  const limit = size ? Math.max(...size) : 0;
   const image = await createImageBitmap(file, {
     imageOrientation: "from-image",
+    ...(size && limit > 2200
+      ? {
+          resizeWidth: Math.max(1, Math.round((size[0] * 2200) / limit)),
+          resizeHeight: Math.max(1, Math.round((size[1] * 2200) / limit)),
+          resizeQuality: "high" as const,
+        }
+      : {}),
   });
   try {
-    return tableImage(image, (image.height > image.width ? -1 : 0) + turns);
+    return tableImage(image, turns ?? (image.height > image.width ? -1 : 0));
   } finally {
     image.close();
   }
@@ -33,46 +43,64 @@ export async function readPrintout(
   signal: AbortSignal,
   progress: (stage: string, percent: number) => void,
   pricing: Pricing,
-  turns = 0,
+  turns?: number,
+  size?: number[],
 ) {
-  const canvas = await preprocess(file, turns);
-  signal.throwIfAborted();
-  progress("table prepared", 100);
-  const { default: tesseract } = await import("tesseract.js");
-  signal.throwIfAborted();
-  const assets = new URL(
-    import.meta.env.BASE_URL + "ocr",
-    window.location.origin,
-  ).href;
-  // A repeated worker message must not keep a stalled scan alive.
-  const reached = new Map<string, number>();
-  const worker = await tesseract.createWorker("eng", tesseract.OEM.LSTM_ONLY, {
-    workerPath: assets + "/worker.min.js",
-    workerBlobURL: false,
-    corePath: assets,
-    langPath: assets,
-    logger: (event) => {
-      if (signal.aborted) return;
-      const percent = Math.round(event.progress * 100);
-      if (percent > (reached.get(event.status) ?? -1)) {
-        reached.set(event.status, percent);
-        progress(event.status, percent);
-      }
-    },
-    // Failed jobs already reject their promises. Avoid a second uncaught exception.
-    errorHandler: () => {},
-  });
-  const cancel = () => void worker.terminate();
+  const canvas = await preprocess(file, turns, size);
   try {
     signal.throwIfAborted();
-    signal.addEventListener("abort", cancel, { once: true });
-    await worker.setParameters({
-      tessedit_pageseg_mode: tesseract.PSM.SINGLE_BLOCK,
-    });
-    const { data } = await worker.recognize(canvas);
-    return parseReport(data.text, pricing);
+    progress("table prepared", 100);
+    const { default: tesseract } = await import("tesseract.js");
+    signal.throwIfAborted();
+    const assets = new URL(
+      import.meta.env.BASE_URL + "ocr",
+      window.location.origin,
+    ).href;
+    // A repeated worker message must not keep a stalled scan alive.
+    const reached = new Map<string, number>();
+    const worker = await tesseract.createWorker(
+      "eng",
+      tesseract.OEM.LSTM_ONLY,
+      {
+        workerPath: assets + "/worker.min.js",
+        workerBlobURL: false,
+        corePath: assets,
+        langPath: assets,
+        logger: (event) => {
+          if (signal.aborted) return;
+          const percent = Math.round(event.progress * 100);
+          if (percent > (reached.get(event.status) ?? -1)) {
+            reached.set(event.status, percent);
+            progress(event.status, percent);
+          }
+        },
+        // Failed jobs already reject their promises. Avoid a second uncaught exception.
+        errorHandler: () => {},
+      },
+    );
+    const cancel = () => void worker.terminate();
+    try {
+      signal.throwIfAborted();
+      signal.addEventListener("abort", cancel, { once: true });
+      await worker.setParameters({
+        tessedit_pageseg_mode: tesseract.PSM.SINGLE_BLOCK,
+      });
+      const { data } = await worker.recognize(canvas);
+      const reading = parseReport(data.text, pricing);
+      if (canvas.dataset.curved && (!reading || reading.official === null)) {
+        const recovered = foldedReading(
+          data.text,
+          numericBands(canvas),
+          pricing,
+        );
+        if (recovered) return recovered;
+      }
+      return reading;
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      await worker.terminate();
+    }
   } finally {
-    signal.removeEventListener("abort", cancel);
-    await worker.terminate();
+    canvas.width = 0;
   }
 }

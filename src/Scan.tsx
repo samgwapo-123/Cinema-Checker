@@ -3,6 +3,7 @@ import type { Reading } from "./printout";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImageUp, ScanText } from "lucide-react";
 import { CameraCapture } from "./CameraCapture";
+import { orientation } from "./orientation";
 import { acceptedImages, imageError, readPrintout } from "./ocr";
 
 type Props = {
@@ -12,8 +13,7 @@ type Props = {
 
 export default function Scan({ onResult, pricing }: Props) {
   const [turns, rotate] = useState(0);
-  const [portrait, setPortrait] = useState(false);
-  const angle = turns - (portrait ? 1 : 0);
+  const [size, setSize] = useState<number[]>();
   const [camera, openCamera] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const running = useRef<AbortController | null>(null);
@@ -39,7 +39,7 @@ export default function Scan({ onResult, pricing }: Props) {
     const warning = imageError(image);
     setError(warning ?? "");
     rotate(0);
-    setPortrait(false);
+    setSize(undefined);
     setFile(warning ? undefined : image);
     setPreview("");
   }
@@ -80,9 +80,10 @@ export default function Scan({ onResult, pricing }: Props) {
         },
         pricing,
         turns,
+        size,
       );
       if (controller.signal.aborted) return;
-      if (text) onResult(image, angle, text);
+      if (text) onResult(image, turns, text);
       else
         setError(
           "Could not read one day of ticket table. Rotate the photo or try manual entry.",
@@ -90,7 +91,7 @@ export default function Scan({ onResult, pricing }: Props) {
     } catch {
       if (!controller.signal.aborted)
         setError(
-          "Could not read this image. Retry or enter the figures manually.",
+          "Move closer and include the date, all ticket rows and Day Total. Keep the paper flat or enter the figures manually.",
         );
     } finally {
       clearTimeout(timer);
@@ -112,9 +113,9 @@ export default function Scan({ onResult, pricing }: Props) {
   return (
     <section className="mx-auto grid w-full max-w-lg gap-4">
       <p>
-        Keep one day’s ticket table in focus, including Day Total. Rotate until
-        the text is upright. Text recognition runs on this device. Check every
-        figure before saving.
+        Keep one day’s ticket table in focus, including Day Total. We turn the
+        photo and crop the table automatically on this device. If the preview
+        looks sideways or upside down, tap Rotate photo.
       </p>
       {camera ? (
         <CameraCapture finish={choose} />
@@ -125,15 +126,15 @@ export default function Scan({ onResult, pricing }: Props) {
             <div className="printout-frame">
               <img
                 src={preview}
-                onLoad={(e) =>
-                  setPortrait(
-                    e.currentTarget.naturalHeight >
-                      e.currentTarget.naturalWidth,
-                  )
-                }
-                style={{ transform: "rotate(" + angle * 90 + "deg)" }}
+                onLoad={({ currentTarget: img }) => {
+                  if (!size) {
+                    rotate(orientation(img));
+                    setSize([img.naturalWidth, img.naturalHeight]);
+                  }
+                }}
+                style={{ transform: "rotate(" + turns * 90 + "deg)" }}
                 alt="Original printout"
-                className={angle % 2 ? "sideways" : undefined}
+                className={turns % 2 ? "sideways" : undefined}
                 onError={() => {
                   setFile(undefined);
                   setError("Cannot open this image. Choose another photo.");
@@ -156,7 +157,7 @@ export default function Scan({ onResult, pricing }: Props) {
             </>
           ) : (
             <>
-              {file && (
+              {file && size && (
                 <>
                   <button
                     type="button"
@@ -171,7 +172,7 @@ export default function Scan({ onResult, pricing }: Props) {
                   >
                     Use Photo
                   </button>
-                  <button type="button" onClick={() => onResult(file, angle)}>
+                  <button type="button" onClick={() => onResult(file, turns)}>
                     Enter manually with photo
                   </button>
                 </>
