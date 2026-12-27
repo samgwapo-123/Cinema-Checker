@@ -54,6 +54,32 @@ test("verify the sideways distributor report locally without uploading the photo
   await page
     .getByLabel("Choose printout")
     .setInputFiles(process.env.CHECKER_PHOTO);
+  const photo = page.getByAltText("Original printout");
+  const rotate = button("Rotate photo");
+  async function checkFrame() {
+    await expect(photo).toBeVisible();
+    const image = await photo.boundingBox();
+    const frame = await page.locator(".printout-frame").boundingBox();
+    for (const key of ["x", "y", "width", "height"])
+      expect(Math.abs(image[key] - frame[key])).toBeLessThan(1);
+  }
+  await expect(photo).toHaveClass("sideways");
+  for (const [width, height] of [
+    [1280, 900],
+    [812, 375],
+    [375, 812],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (let i = 0; i < 4; i++) {
+      await checkFrame();
+      const instructions = await page.getByText(/Keep one day/).boundingBox();
+      const image = await photo.boundingBox();
+      const control = await rotate.boundingBox();
+      expect(image.y).toBeGreaterThan(instructions.y + instructions.height);
+      expect(image.y + image.height).toBeLessThan(control.y);
+      await rotate.click();
+    }
+  }
   await button("Use Photo").click();
   await expect(page.getByLabel("Report date")).toHaveValue("2026-12-26", {
     timeout: 90000,
@@ -61,6 +87,7 @@ test("verify the sideways distributor report locally without uploading the photo
   await expect(page.getByText(/You asked for 12\/25\/26/)).toContainText(
     "12/26/26",
   );
+  await checkFrame();
   for (const [field, value] of [
     ["Screens", "4"],
     ["Regular (R)", "202"],
