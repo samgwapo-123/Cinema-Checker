@@ -59,9 +59,11 @@ Run `node --env-file=.env.local --env-file=.env.qa scripts/check-account.mjs` to
 - If another device changed a record, protect your work using Settings → Download private backup. The ZIP contains private data and photos. Compare against server records before choosing to discard **all** pending changes and reload. Re-enter missing figures manually. The ZIP is for reference and cannot be imported directly.
 - Sign out after syncing to remove the local ledger. Updates are offered on Home with no pending changes. Close other tabs first. The [worker](scripts/worker.js) caches only public app assets, including spreadsheet code and OCR files. Account records use separate per-account IndexedDB storage.
 
-### Cloudflare Pages
+### Cloudflare Workers
 
-Connect the GitHub repository to Pages, select `main`, use the repository root, Node 24, `npm run build` and output `dist`. Define `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the existing Supabase project. Never set administrative keys. The build generates `dist/sw.js` and copies [response headers](public/_headers). Configure the final HTTPS origin in Supabase Auth Site URL and Redirect URLs. Review [deployment checks](STATUS.md#rollout-planning) before distributing the link.
+Open [Cinema Checker](https://cinema-checker.psalm-dev.workers.dev/). Cloudflare Workers builds GitHub branch `main` from the repository root with `npm run build` and publishes the static assets with `npx wrangler deploy`. The build generates `dist/sw.js` and copies [response headers](public/_headers).
+
+Under **Settings → Builds → Production → Variables and secrets**, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from the existing Supabase project. Vite embeds both public values at build time. Runtime settings alone leave the app on the setup screen. Never set administrative keys. Retry the build after changing either value. Configure the HTTPS origin in Supabase Auth Site URL and Redirect URLs. Review [deployment checks](STATUS.md#rollout-planning) before distributing the link.
 
 To test offline behavior locally, run a separate production build with `VITE_SUPABASE_URL=https://cinema.test` and `VITE_SUPABASE_PUBLISHABLE_KEY=mock-key` in the build environment. Set `CINEMA_PREVIEW=1` and optionally `CHECKER_PHOTO` for `npm run e2e -- offline --workers=1`. Do not publish this mock build. Rebuild with the intended environment.
 
