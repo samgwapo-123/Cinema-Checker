@@ -94,7 +94,7 @@ export default function Scan({ onResult, pricing }: Props) {
   };
 
   return (
-    <section className="mx-auto grid max-w-lg gap-4">
+    <section className="mx-auto grid w-full max-w-lg gap-4">
       <p>
         Keep one day’s ticket table in focus, including Day Total. Rotate until
         the text is upright. Text recognition runs on this device. Check every
@@ -108,24 +108,23 @@ export default function Scan({ onResult, pricing }: Props) {
       />
       <input {...picker} ref={upload} aria-label="Choose printout" />
       {file && preview ? (
-        <img
-          src={preview}
-          onLoad={(e) =>
-            setPortrait(
-              e.currentTarget.naturalHeight > e.currentTarget.naturalWidth,
-            )
-          }
-          style={{
-            transform: "rotate(" + angle * 90 + "deg)",
-            height: "min(75vw,380px)",
-          }}
-          alt="Original printout"
-          className="max-h-[50dvh] w-full rounded-xl bg-stone-100 object-contain"
-          onError={() => {
-            setFile(undefined);
-            setError("Cannot open this image. Choose another photo.");
-          }}
-        />
+        <div className="printout-frame">
+          <img
+            src={preview}
+            onLoad={(e) =>
+              setPortrait(
+                e.currentTarget.naturalHeight > e.currentTarget.naturalWidth,
+              )
+            }
+            style={{ transform: "rotate(" + angle * 90 + "deg)" }}
+            alt="Original printout"
+            className={angle % 2 ? "sideways" : undefined}
+            onError={() => {
+              setFile(undefined);
+              setError("Cannot open this image. Choose another photo.");
+            }}
+          />
+        </div>
       ) : (
         <div className="grid place-items-center gap-2 rounded-xl border border-dashed border-emerald-700 bg-emerald-50 py-12 text-emerald-950">
           <ScanText size={52} strokeWidth={1.4} />

@@ -54,13 +54,10 @@ export function Photo({
     };
   }, [path, file]);
   return src ? (
-    <a href={src} target="_blank" rel="noreferrer">
+    <a className="printout-frame" href={src} target="_blank" rel="noreferrer">
       <img
-        className="photo"
-        style={{
-          transform: "rotate(" + turns * 90 + "deg)",
-          maxHeight: turns % 2 ? "min(74vw,410px)" : undefined,
-        }}
+        className={turns % 2 ? "sideways" : undefined}
+        style={{ transform: "rotate(" + turns * 90 + "deg)" }}
         src={src}
         alt="Original printout"
       />
