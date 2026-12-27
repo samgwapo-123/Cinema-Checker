@@ -3,11 +3,42 @@ import { test, expect } from "@playwright/test";
 test("verify the sideways distributor report locally without uploading the photo", async ({
   page,
 }) => {
+  await verifyPhoto(page, false);
+});
+
+test("keep scanning while progress continues past 90 seconds", async ({
+  page,
+}) => {
+  await verifyPhoto(page, true);
+});
+
+test("a stalled scanner stops and lets the checker enter figures manually", async ({
+  page,
+}) => {
+  const { button, writes } = await openPhoto(page, true);
+  await page.route("**/ocr/worker.min.js", async (route) => {
+    await page.clock.fastForward(91_000);
+    await route.continue();
+  });
+  await button("Use Photo").click();
+  await expect(page.getByRole("alert")).toContainText("No scan progress", {
+    timeout: 30000,
+  });
+  await expect(button("Stop scanning")).toHaveCount(0);
+  await button("Enter manually with photo").click();
+  await expect(page.getByLabel("Report date")).toHaveValue("2026-12-25");
+  expect(writes).toEqual([]);
+});
+
+async function openPhoto(page, virtualClock) {
   test.skip(
     !process.env.CHECKER_PHOTO || process.env.CINEMA_LIVE === "1",
     "Local reference photo and simulated backend required",
   );
   const writes = [];
+  const now = new Date("2026-12-28T01:00:00Z");
+  if (virtualClock) await page.clock.install({ time: now });
+  else await page.clock.setFixedTime(now);
   await page.route("https://cinema.test/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -15,7 +46,7 @@ test("verify the sideways distributor report locally without uploading the photo
     if (path.endsWith("/checker-auth")) {
       const parts = [
         { alg: "HS256" },
-        { exp: Math.floor(Date.now() / 1000) + 3600, sub: "demo" },
+        { exp: Math.floor(now.getTime() / 1000) + 3600, sub: "demo" },
         "test",
       ].map((x) => Buffer.from(JSON.stringify(x)).toString("base64url"));
       json = {
@@ -48,12 +79,17 @@ test("verify the sideways distributor report locally without uploading the photo
   await page.getByLabel("Password", { exact: true }).fill("demo-password");
   await button("Log In").click();
   await expect(button("A Perfect Marriage")).toBeVisible();
-  await page.clock.setFixedTime(new Date("2026-12-28T01:00:00Z"));
   await button("A Perfect Marriage").click();
   await button("Scan Printout").click();
   await page
     .getByLabel("Choose printout")
     .setInputFiles(process.env.CHECKER_PHOTO);
+  await expect(page.getByAltText("Original printout")).toHaveClass("sideways");
+  return { button, writes };
+}
+
+async function verifyPhoto(page, slow) {
+  const { button, writes } = await openPhoto(page, slow);
   const photo = page.getByAltText("Original printout");
   const rotate = button("Rotate photo");
   async function checkFrame() {
@@ -63,12 +99,13 @@ test("verify the sideways distributor report locally without uploading the photo
     for (const key of ["x", "y", "width", "height"])
       expect(Math.abs(image[key] - frame[key])).toBeLessThan(1);
   }
-  await expect(photo).toHaveClass("sideways");
-  for (const [width, height] of [
-    [1280, 900],
-    [812, 375],
-    [375, 812],
-  ]) {
+  for (const [width, height] of slow
+    ? []
+    : [
+        [1280, 900],
+        [812, 375],
+        [375, 812],
+      ]) {
     await page.setViewportSize({ width, height });
     for (let i = 0; i < 4; i++) {
       await checkFrame();
@@ -80,10 +117,30 @@ test("verify the sideways distributor report locally without uploading the photo
       await rotate.click();
     }
   }
+  const started = Date.now();
+  const delays = [];
+  if (slow) {
+    // Advance only the page clock. Keep the real engine, photo and model.
+    await page
+      .context()
+      .route(
+        /\/ocr\/(worker\.min\.js|eng\.traineddata\.gz)$/,
+        async (route) => {
+          delays.push(new URL(route.request().url()).pathname);
+          await page.clock.fastForward(50_000);
+          await route.continue();
+        },
+      );
+  }
   await button("Use Photo").click();
-  await expect(page.getByLabel("Report date")).toHaveValue("2026-12-26", {
-    timeout: 90000,
-  });
+  const date = page.getByLabel("Report date");
+  const error = page.locator('section [role="alert"]');
+  await expect(date.or(error)).toBeVisible({ timeout: 200_000 });
+  if (slow)
+    expect(delays).toEqual(["/ocr/worker.min.js", "/ocr/eng.traineddata.gz"]);
+  expect(await error.allTextContents()).toEqual([]);
+  await expect(date).toHaveValue("2026-12-26");
+  console.log("OCR to review (real ms)", Date.now() - started);
   await expect(page.getByText(/You asked for 12\/25\/26/)).toContainText(
     "12/26/26",
   );
@@ -112,4 +169,4 @@ test("verify the sideways distributor report locally without uploading the photo
   await expect(page.locator("pre")).toContainText("C2 2D");
   await expect(page.locator("pre")).toContainText("N= 65,780.00");
   expect(writes).toEqual([]);
-});
+}
