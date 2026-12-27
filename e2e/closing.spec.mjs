@@ -245,3 +245,50 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   }
   expect(errors).toEqual([]);
 });
+test("Dec 27: void a misdated report, backfill both days and reuse its version", async ({
+  page,
+}) => {
+  test.skip(live, "Simulated saves only");
+  const { button, fill, rows } = await prepareMovie(
+    page,
+    new Date("2026-12-27T04:00:00Z"),
+  );
+  const prompt = page.getByRole("dialog", { name: /Add the report/ });
+  async function enter(day, qty, replace = false) {
+    await prompt.getByRole("button", { name: "Manual Entry" }).click();
+    await fill("Report date", "2026-12-" + day);
+    await fill("Screens", "4");
+    await fill("Regular (R)", qty);
+    await fill("Senior (SR)", "0");
+    await fill("PWD", "0");
+    if (replace) await button("Review replacement").click();
+    await page.getByText(/I verified/).click();
+    await button("Save & Copy").click();
+    await expect(page.locator("aside[role=status]")).toContainText(
+      "Saved and copied",
+    );
+  }
+  await enter(26, "10");
+  const original = rows[0].id;
+  await expect(prompt).toContainText("1 day left");
+  await button("Do this later").click();
+  await button(/^Records$/).click();
+  page.once("dialog", (d) => d.accept());
+  await button(/^Void$/).click();
+  await expect(page.getByText("Record voided.")).toBeVisible();
+  await button("Home").click();
+  await button("QA screening").click();
+  await expect(prompt).toContainText("2 days left");
+  await expect(prompt).toContainText("December 25");
+  await enter(25, "3");
+  await expect(prompt).toContainText("December 26");
+  await enter(26, "4", true);
+  await expect(prompt).toHaveCount(0);
+  await expect(page.locator("pre")).toContainText("TA= 7");
+  expect(rows).toHaveLength(2);
+  expect(rows.find((r) => r.id === original)).toMatchObject({
+    version: 3,
+    voided: false,
+    r: 4,
+  });
+});
