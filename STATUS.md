@@ -8,9 +8,9 @@ Application and test baseline at `3d0f497`. See [README](README.md) for daily us
 | Missing reports | Implemented | A modal asks for the earliest missing day, supports scan or manual entry, and resumes after dismissal. This is an in-app dialog, independent of installation. |
 | Printout preview | Implemented | Rotated photos fit the scan and review frames. The layout fix leaves OCR input unchanged. |
 | Supabase | Previously deployed | See the historical live checks below. Recent browser tests used a simulated backend. |
-| Mobile installation | Implemented locally | Optional Android installation, iPhone instructions, in-app browser help and Settings entry. Verify on actual phones. |
-| Offline and updates | Implemented locally | Static asset cache, account-specific queue, version checks, conflict backup and a Home update prompt. |
-| Rollout | Awaiting hosting | Cloudflare Pages is the selected target. Confirm GitHub connection, build variables, HTTPS URL and Supabase redirects before distributing. |
+| Mobile installation | Deployed | Optional Android installation, iPhone instructions, in-app browser help and Settings entry. Verify on actual phones. |
+| Offline and updates | Deployed | Static asset cache, account-specific queue, version checks, conflict backup and a Home update prompt. |
+| Rollout | Hosted | [Cloudflare Workers](https://cinema-checker.psalm-dev.workers.dev/) builds main with both public Supabase variables. Verify Auth redirects and device installation. |
 
 ## Local verification
 - **Production preview.** Two tests passed in Chrome with simulated API responses. The offline test disconnects after first login, saves a movie and reviewed figures, checks backup and sign-out protection, advances the clock past token expiry and reloads. It exports Excel, reads the reference photo locally, reconnects, refreshes the session, checks one movie and report write and retains a conflicting edit. The second test checks iPhone instructions using a simulated user agent. Native installation and live sync still need device testing.
@@ -40,7 +40,7 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 
 ## Rollout planning
 
-1. Connect the requested GitHub repository to Cloudflare Pages using [the build settings](README.md#cloudflare-pages). Verify the deployed headers from `public/_headers`, the generated worker and the published origin. Keep production and simulated credentials separate.
+1. Keep the [Workers build settings](README.md#cloudflare-workers) in sync. The production bundle matched the public Supabase settings, Auth responded with HTTP 200 and all 97 offline files downloaded. Cloudflare redirects /index.html to /. Cache the root directly and test repeat visits after deployment.
 2. Set Supabase Auth redirect URLs for the approved host. Verify recovery links and account isolation using disposable accounts. Check actual install, airplane-mode relaunch, private photo uploads, conflicts, multiple open tabs and updating after a new deployment on Android and iPhone.
 3. Monitor browser storage and Supabase photo usage. Keep original quality for OCR. Optional compression after recognition, unsaved draft recovery, and notifications remain future work. Sync currently requires the app open on a non-editing screen. Backups are private reference ZIPs, not automatic restores.
 

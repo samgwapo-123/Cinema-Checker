@@ -2,7 +2,7 @@
 
 ## Current goal
 
-Finish the Cloudflare Pages rollout of the installable, offline-capable app. Implementation and simulated production-preview checks are complete through `3d0f497`. No verified public URL is recorded here. The existing Supabase project remains the backend.
+[Cinema Checker](https://cinema-checker.psalm-dev.workers.dev/) is deployed on Cloudflare Workers from GitHub main. Both public Supabase build variables are configured. Finish recovery-link and physical phone verification.
 
 Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user workflows, [RULES.md](RULES.md) for financial rules and [STATUS.md](STATUS.md) for verification, change history and rollout proposals. When resuming, check Git status and newer commits before relying on this snapshot.
 
@@ -17,16 +17,16 @@ Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user
 
 - The original slow stage was not captured. The fixed 90-second cutoff could cancel active work. The scanner now stops after 90 seconds without progress. See [test evidence](STATUS.md#local-verification) for the simulated delays. Physical phone performance remains unverified.
 - Browser storage can be removed by the device. Unsubmitted drafts are not persisted. Keep pending work on the same private device until synced. Conflicts require checking the private backup before any discard.
-- Production hosting, email recovery redirects, real email delivery and phone installation still need verification. `src/main.tsx` uploads original photos on save, so storage growth needs monitoring.
+- Email recovery redirects, real email delivery and phone installation still need verification. `src/main.tsx` uploads original photos on save, so storage growth needs monitoring.
 
 ## Key decisions
 
-- Use Cloudflare Pages with GitHub and Supabase. Installation is optional. See the [rollout checklist](STATUS.md#rollout-planning) and [setup steps](README.md#cloudflare-pages). The mock preview build must never be published.
+- Use Cloudflare Workers with GitHub and Supabase. Installation is optional. See the [rollout checklist](STATUS.md#rollout-planning) and [setup steps](README.md#cloudflare-workers). The mock preview build must never be published.
 - Keep calculations in `src/domain.ts` with matching database checks. Preserve review and versioned saves. Keep printouts, credentials and local workbook/showcase files out of Git. Never seed reference data.
 
 ## Next 3 tasks
 
-1. Verify the Cloudflare GitHub connection, build from main and confirm the public HTTPS URL. Configure Supabase Auth site and redirect URLs for that origin.
+1. Verify Supabase Auth Site URL and Redirect URLs for the production origin. This requires dashboard access.
 2. Test the shared link, mobile installation and updates on physical Android and iPhone devices. Confirm the offline-ready indicator before disconnecting and verify the sample ticket counts after a cold launch.
 3. Use disposable accounts to verify sync after expiry, cross-device conflicts, private photo upload, account isolation and recovery email delivery. Clean up fixtures before sharing more widely.
 
