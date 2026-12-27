@@ -1,6 +1,6 @@
-import { parseReport } from "./printout";
+import { parseReport } from "./printout.ts";
 import type { Pricing } from "./domain";
-import { tableImage } from "./reportImage";
+import { tableImage } from "./reportImage.ts";
 export const acceptedImages = ["image/jpeg", "image/png", "image/webp"];
 
 export function imageError(file: Pick<File, "type" | "size">) {

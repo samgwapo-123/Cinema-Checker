@@ -56,7 +56,10 @@ export function Photo({
     <a href={src} target="_blank" rel="noreferrer">
       <img
         className="photo"
-        style={{ transform: "rotate(" + turns * 90 + "deg)",maxHeight: turns%2?"min(74vw,410px)":undefined }}
+        style={{
+          transform: "rotate(" + turns * 90 + "deg)",
+          maxHeight: turns % 2 ? "min(74vw,410px)" : undefined,
+        }}
         src={src}
         alt="Original printout"
       />
@@ -236,7 +239,7 @@ export default function Entry({
               min="0"
               step="0.01"
               value={s.price}
-              onFocus={e=>e.target.select()}
+              onFocus={(e) => e.target.select()}
               onChange={(e) => patch({ price: Number(e.target.value) })}
             />
           </label>
