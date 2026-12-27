@@ -2,6 +2,34 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { foldedReading } from "../src/folded.ts";
 
+test("recognize mixed and regular-only screenings even with damaged times and codes", () => {
+  const pricing = { price: 100, sr_discount: 20, pwd_discount: 20 };
+  const text =
+    "From Friday 02/062026 06:00 Until Saturday 02/07/2026 06:00\n1000 0072 REG S8C20 80.00\n0177 REG 100.00\nmm ???? REG 100.00";
+  const bands = [
+    ["2", "16000"],
+    ["4", "40000"],
+    ["6", "56000"],
+    ["5", "50000"],
+    ["5", "50000"],
+    ["11", "106000"],
+    ["11", "106000"],
+  ].map(([count, gross]) => [{ count, gross }]);
+  const d = foldedReading(text, bands, pricing);
+  assert.deepEqual(
+    [d.date, d.screens, d.r, d.sr, d.pwd, d.specials],
+    ["2026-02-06", 2, 9, 2, 0, []],
+  );
+  assert.equal(
+    foldedReading(text.replace("02/07", "02/08"), bands, pricing),
+    null,
+  );
+  assert.equal(
+    foldedReading(text.replace("S8C20", "Monitoring Pass"), bands, pricing),
+    null,
+  );
+});
+
 test("folded ticket columns require a complete standard group and independent totals", () => {
   const pricing = { price: 100, sr_discount: 20, pwd_discount: 20 };
   const labels = "08/03/2026\nREG SC20\nREG PWD20\nREG 100.00";

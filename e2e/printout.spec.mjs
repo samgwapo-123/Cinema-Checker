@@ -93,6 +93,35 @@ test("read a folded distributor table and verify every standard category", async
   expect(writes).toEqual([]);
 });
 
+test("read variable screening groups without a duplicate discount pass", async ({
+  page,
+}) => {
+  test.skip(!process.env.CHECKER_MIXED);
+  const { button, writes } = await openPhoto(
+    page,
+    false,
+    false,
+    process.env.CHECKER_MIXED,
+  );
+  await button("Use Photo").click();
+  await expect(page.getByLabel("Report date")).toHaveValue("2026-12-27", {
+    timeout: 180000,
+  });
+  for (const [field, value] of [
+    ["Screens", "4"],
+    ["Regular (R)", "133"],
+    ["Senior (SR)", "17"],
+    ["PWD", "1"],
+    ["Official gross", "44072.6"],
+  ]) {
+    await expect(page.getByLabel(field)).toHaveValue(value);
+  }
+  await expect(page.getByLabel("Category")).toHaveCount(0);
+  await expect(page.getByText(/Printed admissions 151/)).toBeVisible();
+  await expect(button("Save & Copy")).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
 async function openPhoto(
   page,
   virtualClock,
