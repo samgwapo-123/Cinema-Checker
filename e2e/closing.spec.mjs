@@ -79,11 +79,21 @@ test("prompt for Dec 25 through 27, resume after a break and stop before today",
     page,
     new Date("2026-12-27T17:00:00Z"),
   );
-  const prompt = page.getByRole("article", { name: "Missing reports" });
+  const prompt = page.getByRole("dialog", { name: /Add the report for/ });
   await expect(prompt).toContainText("3 days left");
+  await expect(page.locator("dialog:modal")).toBeVisible();
+  await expect(
+    prompt.getByRole("button", { name: "Scan Printout" }),
+  ).toBeFocused();
+  await page.screenshot({ path: "test-results/reminder.png" });
   await button("Scan Printout").click();
   await expect(page.getByText("Printout for December 25, 2026")).toBeVisible();
   await button("Back").click();
+  await expect(prompt).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(prompt).toHaveCount(0);
+  await button("Home").click();
+  await button("QA screening").click();
   await button("Do this later").click();
   await expect(prompt).toHaveCount(0);
   await button("Home").click();
@@ -98,7 +108,9 @@ test("prompt for Dec 25 through 27, resume after a break and stop before today",
     await fill("PWD", "0");
     await page.getByText(/I verified/).click();
     await button("Save & Copy").click();
-    await expect(page.getByRole("status")).toContainText("Saved and copied");
+    await expect(page.locator("aside[role=status]")).toContainText(
+      "Saved and copied",
+    );
     if (day === 25) {
       await page.reload();
       await button("QA screening").click();
@@ -118,6 +130,11 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   page,
 }) => {
   const { button, fill, rows, errors } = await prepareMovie(page);
+  async function dismissReminder() {
+    await expect(page.locator("small[role=status]")).toHaveCount(0);
+    if (await button("Do this later").isVisible())
+      await button("Do this later").click();
+  }
   await button("Manual Entry").click();
   for (const [label, v] of [
     ["Report date", "2026-12-25"],
@@ -131,9 +148,13 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   await page.getByRole("checkbox").check();
   await expect(page.locator("pre")).toContainText("TDN= 3,381.82");
   await button("Save & Copy").click();
-  await expect(page.getByRole("status")).toContainText("Saved and copied", {
-    timeout: 30000,
-  });
+  await expect(page.locator("aside[role=status]")).toContainText(
+    "Saved and copied",
+    {
+      timeout: 30000,
+    },
+  );
+  await dismissReminder();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "TA= 13",
   );
@@ -148,15 +169,20 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   await page.getByText(/Gross differs/).click();
   await page.getByText(/I verified/).click();
   await button("Save & Copy").click();
-  await expect(page.getByRole("status")).toContainText("Saved and copied", {
-    timeout: 30000,
-  });
+  await expect(page.locator("aside[role=status]")).toContainText(
+    "Saved and copied",
+    {
+      timeout: 30000,
+    },
+  );
+  await dismissReminder();
   await expect(page.locator("pre")).toContainText("TDG= 4,020.00");
   if (!live) expect(rows).toHaveLength(1);
   await page.setViewportSize({ width: 1280, height: 900 });
   await button("Home").click();
   await expect(button("Open Excel")).toHaveCount(0);
   await button("QA screening").click();
+  await dismissReminder();
   await button("Open Excel").click();
   await expect(page.locator("canvas").first()).toBeAttached({ timeout: 45000 });
   await expect(button(/Review/i).first()).toBeEnabled({ timeout: 5000 });
@@ -204,7 +230,10 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
     await page.getByText(/I verified/).click();
     await expect(page.getByText(/latest closing for/)).toBeVisible();
     await button("Save & Copy").click();
-    await expect(page.getByRole("status")).toContainText("Saved and copied");
+    await expect(page.locator("aside[role=status]")).toContainText(
+      "Saved and copied",
+    );
+    await dismissReminder();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toContain("12/25/26");
     expect(copied.replaceAll("\r\n", "\n")).toContain(
