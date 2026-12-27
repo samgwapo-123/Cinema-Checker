@@ -48,6 +48,24 @@ by: Psalm Racaza`,
   );
   assert.throws(() => closing(movie, { ...day, verified: false }, []));
 });
+test("closing lists only today's special ticket counts, including free passes", () => {
+  const passes = {
+    ...day,
+    specials: [
+      { name: "MMFF Monitoring Pass", qty: 3, price: 0, included: false },
+      { name: "MTRCB Pass", qty: 1, price: 10, included: false },
+      { name: "mtrcb pass", qty: 2, price: 0, included: true },
+    ],
+  };
+  const report = closing(movie, passes, []);
+  assert.match(report, /PWD= 14\nMMFF Monitoring Pass= 3\nMTRCB Pass= 3\nG= 128,819.20/);
+  assert.match(report, /TA= 447\n/);
+  const next = { ...day, id: "2", date: "2026-12-26" };
+  const standard = closing(movie, next, [passes]);
+  assert.match(standard, /PWD= 14\nG= 128,809.20/);
+  assert.doesNotMatch(standard, /Pass/);
+  assert.match(standard, /TA= 888\n/);
+});
 test("replace old value, exclude other assignments, voids, future dates and drafts", () => {
   const rows = [
     day,

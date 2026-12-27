@@ -75,6 +75,7 @@ test("verify the sideways distributor report locally without uploading the photo
   await page.getByText(/Printed net differs/).click();
   await page.getByText(/I verified/).click();
   await expect(page.locator("pre")).toHaveCount(1);
+  await expect(page.locator("pre")).toContainText("MMFF Monitoring Pass= 3");
   await expect(page.locator("pre")).toContainText("TA= 255");
   await expect(page.locator("pre")).toContainText("C2 2D");
   await expect(page.locator("pre")).toContainText("N= 65,780.00");

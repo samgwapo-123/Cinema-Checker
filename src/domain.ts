@@ -104,6 +104,20 @@ export function cumulative(rows: Report[], id: string, date: string) {
   };
 }
 
+function specialTicketLines(specials: Special[]) {
+  // Different unit prices matter for sales, but the closing lists counts by name.
+  const categories = new Map<string, { name: string; qty: number }>();
+  for (const { name, qty } of specials) {
+    const label = name.trim().replace(/\s+/g, " ");
+    if (!label || qty <= 0) continue;
+    const key = label.toLowerCase();
+    const category = categories.get(key);
+    if (category) category.qty += qty;
+    else categories.set(key, { name: label, qty });
+  }
+  return Array.from(categories.values(), ({ name, qty }) => `${name}= ${qty}`);
+}
+
 export function closing(movie: Movie, row: Report, rows: Report[]) {
   if (!row.verified || row.voided || row.assignment_id !== movie.id)
     throw Error("Verify the record first.");
@@ -123,6 +137,7 @@ export function closing(movie: Movie, row: Report, rows: Report[]) {
     "R= " + row.r,
     "SR= " + row.sr,
     "PWD= " + row.pwd,
+    ...specialTicketLines(row.specials),
     "G= " + money(daily.gross),
     "N= " + money(daily.net),
     "#SCREENS= " + row.screens,
