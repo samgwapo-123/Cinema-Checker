@@ -1,7 +1,7 @@
-import { cumulative } from "./domain.ts";
+import { cumulative, shortDate } from "./domain.ts";
 import type { Movie, Report, Special } from "./domain.ts";
 
-export const columns = [12.13, 25, 11.88, 17.25, 15.63, 15.88, 15, 16, 16, 13];
+export const columns = [12.13, 25, 11.88, 17.25, 15.63, 15.88, 16, 16, 13];
 export const dayRows = [5, 13, 21, 29, 37, 45, 53];
 export const counts = ["r", "sr", "pwd"] as const;
 export type Quantities = Pick<Report, (typeof counts)[number]>;
@@ -9,6 +9,7 @@ export type Inputs = Partial<Quantities> & { specials?: Special[] };
 export type Cell = {
   value?: string | number;
   formula?: string;
+  date?: string;
   style: "plain" | "heading" | "day" | "total" | "summary" | "input" | "center";
   money: boolean;
 };
@@ -48,8 +49,7 @@ export function readCounts(values: unknown[]): Quantities {
 export function readSpecials(rows: unknown[][]): Special[] {
   const result: Special[] = [];
   for (const [unit, label, count, covered] of rows) {
-    if ([unit, label, count, covered].every((v) => v == null || v === ""))
-      continue;
+    if ([unit, label, count].every((v) => v == null || v === "")) continue;
     const name = String(label ?? "").trim();
     const price = unit == null || unit === "" ? 0 : unit;
     if (
@@ -143,13 +143,14 @@ export function makeWeek(
       "Gross",
       "Tax",
       "Net",
-      "Date",
       "TDG",
       "TDN",
       "TA to date",
     ].entries())
-      put("CDEFGHIJ"[j] + (row - 1), title, "center");
-    put("G" + row, dates[i], i === day ? "heading" : "plain");
+      put("CDEFGHI"[j] + (row - 1), title, "center");
+    const header = "B" + (row - 1);
+    put(header, shortDate(dates[i]));
+    cells[header].date = dates[i];
     const unitPrices = [
       pricing.price === movie.price ? "C1" : pricing.price.toString(),
       pricing.price === movie.price && pricing.sr_discount === movie.sr_discount
@@ -167,7 +168,6 @@ export function makeWeek(
     });
     put("A" + (row - 1), "Day " + (i + 1), "day");
     put("A" + (row + 2), "Unit price", "heading");
-    put("G" + (row + 2), "Already paid", "heading");
     const passes =
       (i === day ? imported?.specials : undefined) ?? report?.specials ?? [];
     for (let offset = 0; offset < 3; offset++) {
@@ -177,8 +177,10 @@ export function makeWeek(
       put("A" + n, pass?.price, style, true);
       cells["B" + n] = { value: pass?.name, style, money: false };
       put("C" + n, pass?.qty, style);
-      put("G" + n, pass?.included ? "Yes" : undefined, style);
-      amounts(n, `IF(OR(G${n}="Yes",A${n}="",C${n}=""),0,A${n}*C${n})`);
+      amounts(
+        n,
+        pass?.included ? "0" : `IF(OR(A${n}="",C${n}=""),0,A${n}*C${n})`,
+      );
     }
     // The verification form still supports more than three categories.
     const more = passes.slice(3);
@@ -189,10 +191,9 @@ export function makeWeek(
       cells["B" + n] = { value: pass.name, style: "plain", money: false };
       put("C" + n, pass.qty);
       amounts(n, pass.included ? "0" : "A" + n + "*C" + n);
-      put("G" + n, pass.included ? "Yes" : "No");
-      put("H" + n, dates[i]);
+      put("G" + n, "Day " + (i + 1));
     }
-    if (more.length) put("G" + total, "See row " + overflowStart, "heading");
+    if (more.length) put("A" + total, "See row " + overflowStart, "heading");
     const sumDay = (col: string) =>
       "SUM(" +
       col +
@@ -207,11 +208,11 @@ export function makeWeek(
     put("B" + total, "TOTAL", "total");
     put("C" + total, "=" + sumDay("C"), "total");
     amounts(total, sumDay("D"), "total");
-    put("H" + total, "=" + gross + "+D" + total, "total", true);
-    put("I" + total, "=H" + total + "-H" + total + "/1.1*0.1", "total", true);
-    put("J" + total, "=" + admissions + "+C" + total, "total");
-    gross = "H" + total;
-    admissions = "J" + total;
+    put("G" + total, "=" + gross + "+D" + total, "total", true);
+    put("H" + total, "=G" + total + "-G" + total + "/1.1*0.1", "total", true);
+    put("I" + total, "=" + admissions + "+C" + total, "total");
+    gross = "G" + total;
+    admissions = "I" + total;
   });
   put("A63", "Gen. Total:", "summary");
   ["TA", "GROSS", "TAX", "NET"].forEach((label, i) =>
@@ -232,6 +233,6 @@ export function makeWeek(
 
 export function lastRow(grid: Grid) {
   let n = 68;
-  while (grid["H" + (n + 1)]) n++;
+  while (grid["G" + (n + 1)]) n++;
   return n;
 }

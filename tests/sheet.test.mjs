@@ -51,8 +51,8 @@ test("Weekly view carries forward verified totals and keeps historical prices", 
   assert.equal(cells.D5.formula, "299*C5");
   assert.equal(cells.D13.formula, "C1*C13");
   const next = makeWeek(movie, [record], "2027-01-01");
-  assert.equal(next.cells.H11.formula, "128809.2+D11");
-  assert.equal(next.cells.J11.formula, "441+C11");
+  assert.equal(next.cells.G11.formula, "128809.2+D11");
+  assert.equal(next.cells.I11.formula, "441+C11");
 });
 test("Counts require three explicit non-negative whole numbers", () => {
   assert.deepEqual(readCounts([0, 1, 2]), { r: 0, sr: 1, pwd: 2 });
@@ -69,6 +69,14 @@ test("Excel round trip keeps counts, pricing, formulas, styles and protection", 
     "TOP GROSS"
   ];
   assert.equal(sheet.D5.f, "C1*C5");
+  assert.equal(sheet.B4.w, "12/25/26");
+  assert.equal(sheet.B12.w, "12/26/26");
+  assert.equal(sheet.G4.v, "TDG");
+  assert.equal(sheet.H4.v, "TDN");
+  assert.equal(sheet.I4.v, "TA to date");
+  assert.equal(sheet.G5, undefined);
+  assert.equal(sheet.G7, undefined);
+  assert.equal(sheet.H11.f, "G11-G11/1.1*0.1");
   assert.equal(sheet.C1.v, 299);
   assert.equal(sheet.F68.z, "#,##0.00");
   assert.equal(sheet.C5.s.fgColor.rgb, "D6F8DE");
@@ -95,7 +103,8 @@ test("all seven days count three extra rows and preserve free and paid tickets",
   }
   assert.equal(cells.A8.value, 0);
   assert.equal(cells.C8.value, 3);
-  assert.equal(cells.G10.value, "Yes");
+  assert.equal(cells.G10, undefined);
+  assert.equal(cells.D10.formula, "0");
   assert.equal(cells.B9.style, "input");
   assert.match(cells.D9.formula, /A9\*C9/);
   assert.deepEqual(importDays(exportWeek(cells))[0].specials, specials);

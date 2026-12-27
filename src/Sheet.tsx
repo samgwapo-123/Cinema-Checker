@@ -30,7 +30,7 @@ const styles: Record<string, IStyleData> = {
   heading: { bl: 1 },
   center: { ht: 2 },
   day: { fs: 16, cl: { rgb: "#ff0000" } },
-  input: { bg: { rgb: "#d6f8de" }, bl: 1 },
+  input: { bg: { rgb: "#d6f8de" } },
   summary: { bg: { rgb: "#c1e4f5" } },
   total: { bd: { b: { s: 1, cl: { rgb: "#000000" } } } },
 };
@@ -90,20 +90,17 @@ function mount(
   const sheet = book.getActiveSheet();
   const range = sheet.getRange("C" + row + ":C" + (row + 2));
   const extras = sheet.getRange("A" + (row + 3) + ":C" + (row + 5));
-  const flags = sheet.getRange("G" + (row + 3) + ":G" + (row + 5));
-  const inputs = [range, extras, flags];
+  const inputs = [range, extras];
   const snapshot = () => inputs.flatMap((r) => r.getValues().flat());
   const hasFormula = () =>
     inputs.some((r) => r.getFormulas().flat().some(Boolean));
   let disposed = false;
   async function protect() {
     const locked = [
-      "A1:J" + (row - 1),
+      "A1:I" + (row - 1),
       "A" + row + ":B" + (row + 2),
-      "D" + row + ":J" + (row + 2),
-      "D" + (row + 3) + ":F" + (row + 5),
-      "H" + (row + 3) + ":J" + (row + 5),
-      "A" + (row + 6) + ":J" + lastRow(grid),
+      "D" + row + ":I" + (row + 5),
+      "A" + (row + 6) + ":I" + lastRow(grid),
     ];
     const rules = await sheet.getWorksheetPermission().protectRanges(
       locked.map((ref) => ({
@@ -151,11 +148,15 @@ function mount(
     async read() {
       await book.endEditingAsync(true);
       if (hasFormula()) throw Error("Use ticket counts instead of formulas.");
-      const paid = flags.getValues();
       return {
         ...readCounts(range.getValues().flat()),
         specials: readSpecials(
-          extras.getValues().map((cells, i) => [...cells, paid[i][0]]),
+          extras
+            .getValues()
+            .map((cells, i) => [
+              ...cells,
+              grid["D" + (row + 3 + i)].formula === "0" ? "Yes" : undefined,
+            ]),
         ),
       };
     },
@@ -297,8 +298,7 @@ export default function Sheet({ movie, reports, onReview }: Props) {
       </p>
       <p>
         Select the date to edit. Enter counts in green. Below PWD, enter unit
-        price, ticket name and quantity. Blank price means free. Use Yes in
-        column G only if the sale is already counted.
+        price, ticket name and quantity. Blank price means free.
       </p>
       <div
         style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBlock: 10 }}

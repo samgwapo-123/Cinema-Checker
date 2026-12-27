@@ -41,16 +41,22 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
     const sheet = book.Sheets[name];
     if (sheet.A1?.v !== "TOP GROSS") continue;
     const overflow = new Map<string, unknown[][]>();
-    for (let n = 69; n <= 4096 && sheet["H" + n]; n++) {
-      const key = sheet["H" + n].v;
+    const legacy = sheet.G4?.v !== "TDG";
+    const group = legacy ? "H" : "G";
+    function ticket(n: number) {
+      const values = (legacy ? "ABCG" : "ABC").split("").map((col) => {
+        const cell = sheet[col + n];
+        if (cell?.f) throw Error("Enter extra ticket details as plain values.");
+        return cell?.v;
+      });
+      // New sheets mark sales counted elsewhere with a protected zero gross.
+      if (!legacy && sheet["D" + n]?.f === "0") values.push("Yes");
+      return values;
+    }
+    for (let n = 69; n <= 4096 && sheet[group + n]; n++) {
+      const key = sheet[group + n].v;
       const items = overflow.get(key) ?? [];
-      items.push(
-        ["A", "B", "C", "G"].map((col) => {
-          const c = sheet[col + n];
-          if (c?.f) throw Error("Use values for extra tickets.");
-          return c?.v;
-        }),
-      );
+      items.push(ticket(n));
       overflow.set(key, items);
     }
     dayRows.forEach((row, idx) => {
@@ -74,23 +80,18 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
           return cell.v as number;
         },
       );
-      const date = sheet["G" + row]?.v;
+      const serial = sheet["B" + (row - 1)]?.v;
+      const date = legacy
+        ? sheet["G" + row]?.v
+        : new Date((serial - 25569) * 86400000).toISOString().slice(0, 10);
+      const key = legacy ? date : "Day " + (idx + 1);
       const [r, sr, pwd] = values;
       const specials =
         sheet["A" + (row + 2)]?.v === "Unit price"
-          ? readSpecials(
-              [3, 4, 5].map((offset) =>
-                ["A", "B", "C", "G"].map((col) => {
-                  const cell = sheet[col + (row + offset)];
-                  if (cell?.f)
-                    throw Error("Enter extra ticket details as plain values.");
-                  return cell?.v;
-                }),
-              ),
-            )
+          ? readSpecials([3, 4, 5].map((offset) => ticket(row + offset)))
           : undefined;
-      if (specials && overflow.has(date))
-        specials.push(...readSpecials(overflow.get(date)!));
+      if (specials && overflow.has(key))
+        specials.push(...readSpecials(overflow.get(key)!));
       if (values.every((v) => v === undefined) && !specials?.length) return;
       options.push({
         label: name + " · Day " + (idx + 1),
@@ -115,7 +116,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
   ];
   const path = "xl/worksheets/sheet1.xml";
   const sheet = strFromU8(files[path]).replace(
-    /<c r="([A-J]\d+)"/g,
+    /<c r="([A-I]\d+)"/g,
     (tag, ref: string) => {
       const cell = grid[ref];
       if (!cell) return tag;
@@ -124,7 +125,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
       const unlocked = dayRows.some(
         (row) =>
           (n >= row && n < row + 3 && ref[0] === "C") ||
-          (n >= row + 3 && n < row + 6 && "ABCG".includes(ref[0])),
+          (n >= row + 3 && n < row + 6 && "ABC".includes(ref[0])),
       );
       const style = unlocked ? "input" : cell.style;
       const font =
@@ -139,7 +140,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
         '<xf xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1" applyProtection="1" fontId="' +
         font +
         '" numFmtId="' +
-        (money ? 4 : 0) +
+        (cell.date ? 164 : money ? 4 : 0) +
         '" fillId="' +
         fill +
         '" borderId="' +
@@ -157,6 +158,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
   files["xl/styles.xml"] =
     strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="mm/dd/yy"/></numFmts>
 <fonts count="3">
 <font><sz val="11"/><name val="Aptos Narrow"/></font>
 <font><b/><sz val="11"/><name val="Aptos Narrow"/></font>
@@ -179,14 +181,16 @@ function formatted(bytes: Uint8Array, grid: Grid) {
 export function exportWeek(cells: Grid) {
   const book = XLSX.utils.book_new();
   const sheet: XLSX.WorkSheet = {
-    "!ref": "A1:J" + lastRow(cells),
+    "!ref": "A1:I" + lastRow(cells),
     "!cols": columns.map((width) => ({ width })),
     "!protect": {},
   };
   for (const [ref, c] of Object.entries(cells)) {
-    sheet[ref] = c.formula
-      ? { t: "n", f: c.formula }
-      : { t: typeof c.value === "number" ? "n" : "s", v: c.value ?? "" };
+    sheet[ref] = c.date
+      ? { t: "n", v: Date.parse(c.date) / 86400000 + 25569 }
+      : c.formula
+        ? { t: "n", f: c.formula }
+        : { t: typeof c.value === "number" ? "n" : "s", v: c.value ?? "" };
   }
   XLSX.utils.book_append_sheet(book, sheet, "TOP GROSS");
   return formatted(
