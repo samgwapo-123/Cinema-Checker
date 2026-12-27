@@ -1,4 +1,56 @@
 @import "tailwindcss" source("./");
+body:has(.report-reminder[open]) {
+  overflow: hidden;
+}
+.report-reminder {
+  margin: auto;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  border-radius: 20px;
+  background: #fffefa;
+  color: #15221e;
+  padding: clamp(20px, 5vw, 30px);
+  text-align: center;
+  box-shadow: 0 20px 60px #051c1640;
+}
+.report-reminder::backdrop {
+  background: rgb(8 26 21 / 62%);
+}
+.reminder-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-weight: 650;
+  font-size: 15px;
+  color: var(--green);
+  background: #e5f3e9;
+}
+.report-reminder h2 {
+  margin: 16px 0 10px;
+  line-height: 1.25;
+}
+.report-reminder h2 span {
+  display: block;
+  color: var(--green);
+}
+.reminder-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.shell .report-reminder button {
+  width: 100%;
+  font-size: 16px;
+  min-height: 50px;
+}
+.shell button.reminder-later {
+  margin-top: 6px;
+  background: transparent;
+  color: var(--green);
+}
 .sheet > div > button,
 .sheet > label input,
 .sheet > div > label select {

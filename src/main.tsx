@@ -11,6 +11,7 @@ import {
   History,
   RefreshCw,
   ArrowLeft,
+  CalendarDays,
 } from "lucide-react";
 import Auth from "./Auth";
 import AccountProfile from "./Profile";
@@ -47,6 +48,12 @@ const shortcuts = [
   ["Records", "Review past days", History],
 ] as const;
 const uploads = new WeakMap<File, string>();
+function openReminder(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  dialog.showModal();
+  return () => dialog.close();
+}
+
 function App({ uid }: { uid: string }) {
   const key = "assignment:" + uid;
   const [ledger, set] = useState<Awaited<ReturnType<typeof loadLedger>>>();
@@ -187,18 +194,26 @@ function App({ uid }: { uid: string }) {
   const home = page === "Home";
   const form = page === "Add Movie" || page === "Edit Movie";
   const wide = page === "Open Excel" || page === "Verify Figures";
-  const prompt = pending && (
-    <article
-      aria-label="Missing reports"
-      className="border-l-4 border-l-emerald-800"
+  const prompt = pending && !busy && (
+    <dialog
+      ref={openReminder}
+      className="report-reminder"
+      aria-labelledby="reminder-title"
+      aria-describedby="reminder-details"
+      onCancel={() => defer(true)}
     >
-      <small>
+      <div className="reminder-count">
+        <CalendarDays aria-hidden="true" />
         {pending.remaining} {pending.remaining === 1 ? "day" : "days"} left to
         enter
-      </small>
-      <h2>Add the report for {displayDate(pending.date)}</h2>
-      <p>Scan that day’s printout or enter the ticket counts by hand.</p>
-      <div className="pair">
+      </div>
+      <h2 id="reminder-title">
+        Add the report for <span>{displayDate(pending.date)}</span>
+      </h2>
+      <p id="reminder-details">
+        Scan that day’s printout or enter the ticket counts by hand.
+      </p>
+      <div className="reminder-actions">
         <button
           className="primary"
           disabled={busy}
@@ -213,10 +228,10 @@ function App({ uid }: { uid: string }) {
           <Pencil /> Manual Entry
         </button>
       </div>
-      <button disabled={busy} onClick={() => defer(true)}>
+      <button className="reminder-later" onClick={() => defer(true)}>
         Do this later
       </button>
-    </article>
+    </dialog>
   );
   return (
     <div className={"shell " + (wide ? "wide" : "")}>
