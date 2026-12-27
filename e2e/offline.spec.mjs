@@ -155,7 +155,7 @@ test("install guidance, offline movie and report, restart, reconnect and conflic
   expect(writes).toEqual(["movie", "report"]);
   expect(refreshed).toBe(true);
   expect(rows[0].admissions).toBe(3);
-  await button("Records").click();
+  await page.getByRole("button", { name: "Records", exact: true }).click();
   await button(/^Edit$/).click();
   await context.setOffline(true);
   await fill("Regular (R)", "7");
