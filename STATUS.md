@@ -1,6 +1,6 @@
 # Cinema Checker status
 
-Application baseline at `c53e439`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
+Application and test baseline at `bcf2e94`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
 
 | Area | State | Evidence or remaining work |
 | --- | --- | --- |
@@ -12,7 +12,8 @@ Application baseline at `c53e439`. See [README](README.md) for daily use and [HA
 | Current work | Planning only | Hosting choice and installation policy are pending. No rollout implementation is underway. |
 
 ## Local verification
-- **Latest browser run.** Three simulated tests passed (missing reports, closing and workbook, email callbacks). The live-only account test was skipped. The photo test timed out after 90 seconds waiting for the review date. An isolated rerun of `npm run e2e -- printout` with the same local `CHECKER_PHOTO` passed in 36.2 seconds. The cause is unknown. Recheck timing on target phones before rollout. No scanner code changed during this documentation update.
+- **Latest browser run.** All six simulated-backend tests passed with one worker and the local reference photo. The live-only account test was skipped. Both normal and delayed scans used real on-device OCR in Chrome. The normal run reached review in 22.8 seconds. This measurement is specific to the test machine.
+- **Timeout investigation.** The original suite failure did not capture the slow stage. Both the app and the test used fixed 90-second deadlines. Advancing the page clock by 50 seconds during worker loading and another 50 during language loading reproduced cancellation even when the scanner was advancing. The same test now reaches review with the expected figures. The timeout resets when table preparation finishes or a worker stage advances. Repeated progress values are ignored. A separate 91-second simulated stall confirmed that manual entry remains available. The browser test now checks for a scanner error as well as a review date.
 - At this baseline, all 26 Node tests passed and the production build succeeded. Vite warned about large bundles. The figures below describe local results, with separate live checks recorded later in this document.
 - The Chrome reminder test uses December 28 in Manila. It checks December 25–27 in order, scan navigation, keyboard focus, Escape, deferral, reload and completion before today.
 - The reference-photo test uses a simulated backend and asserts that no report or photo is uploaded. It checks four rotations at 1280×900, 812×375 and 375×812 before running OCR once. It also checks review layout and the date mismatch warning. The photo yielded 202 regular, 41 senior, 9 PWD and 3 free monitoring passes, 255 admissions and ₱72,358 gross. The [printed net discrepancy](RULES.md) still requires acknowledgment.
@@ -96,3 +97,5 @@ The user requested planning only for mobile distribution. No frontend host has b
 | e480dfa | Tested dialog focus, dismissal and resumption. |
 | e389b76 | Contained rotated printouts on scan and review screens. |
 | c53e439 | Checked preview bounds at all four rotations before OCR. |
+| 6f61dcb | Reset the inactivity timer on new OCR progress. |
+| bcf2e94 | Tested accurate recognition past the previous deadline and manual fallback after a stall. |

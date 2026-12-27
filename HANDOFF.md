@@ -2,7 +2,7 @@
 
 ## Current goal
 
-Plan free, link-based distribution for nontechnical cinema checkers. The user requested **planning only** for the PWA rollout. No rollout implementation or deployment is in progress. The last application change covered here is `c53e439`. Later documentation commits describe that baseline.
+Plan free, link-based distribution for nontechnical cinema checkers. The user requested **planning only** for the PWA rollout. No rollout implementation or deployment is in progress. The scan timeout fix and regression tests are covered through `bcf2e94`. Later documentation commits describe that baseline.
 
 Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user workflows, [RULES.md](RULES.md) for financial rules and [STATUS.md](STATUS.md) for verification, change history and rollout proposals. When resuming, check Git status and newer commits before relying on this snapshot.
 
@@ -15,7 +15,7 @@ Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user
 
 ## What's broken or unknown
 
-- The reference-photo browser test hit a 90-second timeout waiting for the review screen in the full suite, then passed in isolation. The cause is open. See [test evidence](STATUS.md#local-verification). Reproduce with the original local photo before changing OCR or timeouts.
+- The original slow stage was not captured. The fixed 90-second cutoff could cancel active work. The scanner now stops after 90 seconds without progress. See [test evidence](STATUS.md#local-verification) for the simulated delays. Physical phone performance remains unverified.
 - No custom installation prompt or update notification. `public/sw.js` caches only an offline notice. Offline reporting, drafts and sync are unavailable.
 - Production hosting, email recovery redirects, real email delivery and phone installation still need verification. `src/main.tsx` uploads original photos on save, so storage growth needs monitoring.
 
@@ -27,7 +27,7 @@ Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user
 
 ## Next 3 tasks
 
-1. Investigate the intermittent scan delay with a simulated backend. Set `CHECKER_PHOTO` to the local reference path, compare `npm run e2e -- --workers=1` with `npm run e2e -- printout` and record timing and scanner messages. Keep the photo outside Git.
+1. Check real-device OCR performance on the intended phones when available. Record time to review and any scanner alerts for first and repeat scans. Check the ticket breakdown and totals against the printout. Keep the photo outside Git.
 2. When rollout resumes, confirm hosting and installation policy with the user. Compare measured asset sizes and storage needs with current host limits. Once approved, add device-specific installation guidance, suppress it in standalone mode and avoid overlapping the missing-report dialog.
 3. Once deployment is authorized, configure an HTTPS preview and Supabase redirects. Test installation from shared links, camera access, OCR, clipboard, account recovery and updates with unsaved work on real Android and iPhone devices.
 
