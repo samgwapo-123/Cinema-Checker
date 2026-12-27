@@ -49,6 +49,35 @@ export const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila" }).format(
     new Date(),
   );
+// Calendar dates are ISO strings. Use UTC arithmetic after finding Manila today.
+export function pendingReports(
+  movie: Movie,
+  rows: Report[],
+  current = today(),
+) {
+  if (movie.archived || movie.start_date >= current) return null;
+  const day = 86_400_000;
+  const stop =
+    movie.end_date && movie.end_date < current
+      ? Date.parse(movie.end_date) + day
+      : Date.parse(current);
+  const start = Date.parse(movie.start_date);
+  // Voided dates are reserved by the database and can only be restored in Records.
+  const recorded = new Set(
+    rows
+      .filter((r) => r.assignment_id === movie.id && (r.verified || r.voided))
+      .map((r) => Date.parse(r.date))
+      .filter((date) => date >= start && date < stop),
+  );
+  let next = start;
+  while (recorded.has(next)) next += day;
+  if (next >= stop) return null;
+  return {
+    date: new Date(next).toISOString().slice(0, 10),
+    remaining: (stop - start) / day - recorded.size,
+  };
+}
+
 export function cinemaLabel(value: string) {
   return "C" + value.trim().replace(/^(?:cinema|c)\s*(?=\d)/i, "");
 }
