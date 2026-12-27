@@ -17,7 +17,14 @@ import Auth from "./Auth";
 import AccountProfile from "./Profile";
 import Entry, { Preview, Photo, type Draft } from "./Entry";
 import { MovieForm, Movies } from "./Movies";
-import { db, loadLedger, saveMovie, persist, message } from "./data";
+import { db, message } from "./data";
+import {
+  syncLedger,
+  clearSynced,
+  backup,
+  useServer,
+  type Snapshot,
+} from "./offline";
 import {
   closing,
   latestClosing,
@@ -46,7 +53,6 @@ const shortcuts = [
   ["Closing Report", "Copy a verified report", Copy],
   ["Records", "Review past days", History],
 ] as const;
-const uploads = new WeakMap<File, string>();
 function openReminder(dialog: HTMLDialogElement | null) {
   if (!dialog) return;
   dialog.showModal();
@@ -55,7 +61,9 @@ function openReminder(dialog: HTMLDialogElement | null) {
 
 function App({ uid }: { uid: string }) {
   const key = "assignment:" + uid;
-  const [ledger, set] = useState<Awaited<ReturnType<typeof loadLedger>>>();
+  const [ledger, set] = useState<Snapshot>();
+  const [online, network] = useState(navigator.onLine);
+  const local = !online || ledger?.local;
   const [id, select] = useState(localStorage.getItem(key));
   const [page, show] = useState("Home");
   const [busy, lock] = useState(false);
@@ -95,8 +103,8 @@ function App({ uid }: { uid: string }) {
       lock(false);
     }
   }
-  async function sync() {
-    const result = await loadLedger();
+  async function sync(change?: Parameters<typeof syncLedger>[1]) {
+    const result = await syncLedger(uid, change);
     set(result);
     return result;
   }
@@ -105,6 +113,33 @@ function App({ uid }: { uid: string }) {
       await sync();
     });
   }, []);
+  useEffect(() => {
+    function connection() {
+      network(navigator.onLine);
+    }
+    window.addEventListener("online", connection);
+    window.addEventListener("offline", connection);
+    return () => {
+      window.removeEventListener("online", connection);
+      window.removeEventListener("offline", connection);
+    };
+  }, []);
+  // Avoid replacing a workbook or draft while it is being edited.
+  useEffect(() => {
+    if (
+      !online ||
+      busy ||
+      !ledger?.local ||
+      !["Home", "Movie", "Settings", "Closing Report", "Records"].includes(page)
+    )
+      return;
+    const retry = () =>
+      void run(async () => {
+        await sync();
+      });
+    const timer = setTimeout(retry, ledger.issue ? 60000 : 0);
+    return () => clearTimeout(timer);
+  }, [online, busy, ledger, page]);
   function navigate(next: string) {
     if (busy) return;
     if (
@@ -132,20 +167,25 @@ function App({ uid }: { uid: string }) {
   }
   function update(m: Movie) {
     void run(async () => {
-      await saveMovie(m);
-      const result = await sync();
+      const result = await sync({ movie: m });
       choose(m.archived ? (result.movies.find((x) => !x.archived) ?? m) : m);
       const changedStart =
         editing?.id === m.id && editing.start_date !== m.start_date;
       show(m.archived || (m.version && !changedStart) ? "Home" : "Movie");
       window.scrollTo(0, 0);
-      tell("Assignment saved.");
+      tell(result.local ? "Movie saved on this device." : "Assignment saved.");
     });
   }
-  async function copy(s: string, saved = false) {
+  async function copy(s: string, saved = false, deviceOnly = false) {
     try {
       await navigator.clipboard.writeText(s);
-      tell(saved ? "Saved and copied." : "Report copied.");
+      tell(
+        deviceOnly
+          ? "Saved on this device and copied. Totals are provisional."
+          : saved
+            ? "Saved and copied."
+            : "Report copied.",
+      );
     } catch {
       tell(
         (saved ? "Saved. " : "") +
@@ -160,20 +200,12 @@ function App({ uid }: { uid: string }) {
     changeStatus = false,
   ) {
     void run(async () => {
-      let path = row.path;
-      if (file) {
-        path = uploads.get(file) ?? null;
-        if (!path) {
-          path = uid + "/" + crypto.randomUUID();
-          const { error } = await db.storage
-            .from("printouts")
-            .upload(path, file);
-          if (error) throw error;
-          uploads.set(file, path);
-        }
-      }
-      await persist({ ...row, path }, acknowledged);
-      const result = await sync();
+      const path = file ? uid + "/" + crypto.randomUUID() : row.path;
+      const result = await sync({
+        row: { ...row, path },
+        file,
+        ack: acknowledged,
+      });
       const saved = result.rows.find((r) => r.id === row.id);
       const assignment = result.movies.find((m) => m.id === row.assignment_id);
       if (!saved || !assignment || saved.version !== row.version + 1)
@@ -187,7 +219,7 @@ function App({ uid }: { uid: string }) {
       const latest = latestClosing(assignment, saved, result.rows);
       pick(latest.row.id);
       show("Closing Report");
-      await copy(latest.text, true);
+      await copy(latest.text, true, result.local);
     });
   }
   const home = page === "Home";
@@ -258,14 +290,50 @@ function App({ uid }: { uid: string }) {
           {(movie?.checker || "C").slice(0, 1).toUpperCase()}
         </button>
       </header>
-      <OfflineAssets home={home && !busy} />
+      <OfflineAssets home={home && !busy && !ledger?.pending} />
       {home && <Install />}
+      {ledger && (
+        <div
+          className={local ? "sync-note pending-sync" : "sync-note"}
+          aria-live="polite"
+        >
+          {local ? (
+            <>
+              <strong>
+                {online ? "Waiting to sync" : "Offline"} · {ledger.pending}{" "}
+                pending
+              </strong>
+              <p>Saved on this device. Totals are provisional until synced.</p>
+              {online && ledger.issue && <p>{ledger.issue}</p>}
+              {online && !busy && !wide && (
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      await sync();
+                    })
+                  }
+                >
+                  Retry sync
+                </button>
+              )}
+            </>
+          ) : busy ? (
+            "Saving changes…"
+          ) : (
+            "Online · All changes synced"
+          )}
+        </div>
+      )}
       {status && (
         <aside role="status" onClick={() => tell("")}>
           {status}
         </aside>
       )}
-      {busy && <small role="status">Syncing with Supabase…</small>}
+      {busy && (
+        <small role="status">
+          {online ? "Syncing with Supabase…" : "Saving on this device…"}
+        </small>
+      )}
       {!ledger ? (
         !busy && (
           <button
@@ -334,14 +402,49 @@ function App({ uid }: { uid: string }) {
           )}
           {page === "Settings" && (
             <article>
-              <AccountProfile />
+              {online ? (
+                <AccountProfile />
+              ) : (
+                <p>Reconnect to manage your account.</p>
+              )}
               <Install settings />
+              {Boolean(ledger.pending) && (
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      await backup(uid);
+                      tell("Private backup downloaded. Keep it safe.");
+                    })
+                  }
+                >
+                  Download private backup
+                </button>
+              )}
+              {online && ledger.issue && Boolean(ledger.pending) && (
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      const queue = await backup(uid);
+                      if (
+                        confirm(
+                          "Check that your private backup downloaded. Discard ALL pending changes on this device and reload server records? You will need to re-enter any missing figures.",
+                        )
+                      ) {
+                        set(await useServer(uid, queue));
+                        tell("Server records loaded.");
+                      }
+                    })
+                  }
+                >
+                  Resolve conflict using server records
+                </button>
+              )}
               <p>Reporting time zone · Asia/Manila</p>
               <button
                 onClick={() =>
                   run(async () => {
-                    await sync();
-                    tell("Records refreshed.");
+                    const result = await sync();
+                    if (!result.local) tell("Records refreshed.");
                   })
                 }
               >
@@ -350,6 +453,7 @@ function App({ uid }: { uid: string }) {
               <button
                 onClick={() =>
                   run(async () => {
+                    await clearSynced(uid);
                     const { error } = await db.auth.signOut({ scope: "local" });
                     if (error) throw error;
                   })

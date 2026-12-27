@@ -15,6 +15,7 @@ import {
   type Special,
 } from "./domain";
 import { db, message } from "./data";
+import { pendingPhoto } from "./offline";
 
 export type Draft = Partial<Report> & {
   file?: File;
@@ -39,9 +40,12 @@ export function Photo({
       const image =
         file ??
         (path
-          ? (await db.storage.from("printouts").download(path)).data
+          ? ((await pendingPhoto(path)) ??
+            (navigator.onLine
+              ? (await db.storage.from("printouts").download(path)).data
+              : null))
           : null);
-      if (!image) throw Error("Unable to load private printout.");
+      if (!image) throw Error("Reconnect to view the saved printout.");
       if (active) {
         url = URL.createObjectURL(image);
         set(url);
