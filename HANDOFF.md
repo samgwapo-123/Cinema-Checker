@@ -10,7 +10,7 @@ Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user
 
 - The existing modal in `src/main.tsx` asks for missing reports through yesterday in Manila, capped at the movie’s end date. Users can scan, enter manually or resume later. Chrome tests covered dismissal and resuming after reload. Keep this separate from the install prompt.
 - Excel orders reports by date. Backdated saves recalculate TA, TDG and TDN for the latest closing. Special ticket counts appear only on the day they occur.
-- The rotated preview fix is in `src/Scan.tsx`, `src/Entry.tsx` and `src/style.css`. Preserve the original image passed to OCR. The reference-photo test checks three viewport sizes and four rotations before scanning. See [local verification](STATUS.md#local-verification) for results and [live checks](STATUS.md#live-supabase-verification) for earlier Supabase coverage.
+- The rotated preview fix is in `src/Scan.tsx`, `src/Entry.tsx` and `src/style.css`. The in-app camera caps the longest side at 2200 px. Keep uploads intact for review. OCR detects orientation, crops the table and checks folded standard rows against printed totals. Test capture and memory on a real Android device. The reference-photo test checks three viewport sizes and four rotations before scanning. See [local verification](STATUS.md#local-verification) for results and [live checks](STATUS.md#live-supabase-verification) for earlier Supabase coverage.
 - Installation UI is in `src/Install.tsx`. The production build generates `dist/sw.js` from `scripts/worker.js`. Only static app assets enter Cache Storage. Account data and pending photo files use IndexedDB in `src/offline.ts`. Keep the server session and version checks on replay.
 
 ## What's broken or unknown

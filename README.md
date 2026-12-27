@@ -9,7 +9,7 @@ Use this guide for setup and daily work. See [financial rules](RULES.md) for cal
 1. Open the app in your browser and log in. From Home, choose an active movie or add one with its actual start date.
 2. If past reports are missing, a centered pop-up shows the earliest missing date and how many days remain. It covers the start date through yesterday or the movie’s end date, whichever comes first. Choose **Scan Printout** or **Manual Entry**. After saving, the next missing date appears.
 3. To work on today’s report instead, choose **Do this later** or press Escape. Reopen the movie to resume. Voided days are missing again. Restore the original in Records or choose **Review replacement for voided report** when entering new figures for that date.
-4. When scanning, keep the ticket table and Day Total in focus. Use **Rotate photo** until the text is upright, then **Use Photo**. The preview fits inside its frame on both the scan and review screens. If the scanned date differs from the requested one, check the warning and correct the date before saving.
+4. Choose **Take Photo** to use the in-app camera or **Upload** for a saved photo. Allow camera access and keep the date, ticket rows and Day Total in focus. You can hold the phone either way. Check the automatic orientation and tap **Rotate photo** if needed, then **Use Photo**. The scanner crops its working copy. Review shows the full photo. If the scanned date differs from the requested one, check the warning and correct the date before saving.
 5. A slow scan can continue while it makes progress. If nothing advances for 90 seconds, retry with **Use Photo** or choose **Enter manually with photo**. You can also choose **Stop scanning** at any time.
 
 ## Local setup
@@ -36,7 +36,7 @@ Use this guide for setup and daily work. See [financial rules](RULES.md) for cal
 ## Verification
 Run `npm test` for calculations, spreadsheet round trips, image constraints and PostgreSQL tests. Run `npm run e2e` with Chrome on Windows or Playwright Chromium elsewhere. By default the browser test uses a simulated endpoint. Run `npm run build` for strict type checking and production assets.
 
-To run the local reference-photo tests, set `CHECKER_PHOTO` to the image file path before running `npm run e2e -- --workers=1`. Use `npm run e2e -- printout --workers=1` for just the normal scan, delayed scan and stalled scan checks. Keep images outside Git.
+To run the local reference-photo tests, set `CHECKER_PHOTO` to the image file path before running `npm run e2e -- --workers=1`. Set `CHECKER_FOLDED` to the December 25 folded printout for the second sample. Use `npm run e2e -- printout --workers=1` for scanner and camera checks. Keep images outside Git.
 
 ### Optional live QA
 
