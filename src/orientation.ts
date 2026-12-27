@@ -54,11 +54,15 @@ export function orientation(image: HTMLImageElement) {
     }
     const lo = Math.min(...peaks),
       hi = Math.max(...peaks);
+    // When only the header rules survive downsampling, include the body
+    // instead of estimating direction from the title alone.
+    const margin = hi - lo < depth * 0.2 ? depth * 0.3 : 0;
     let balance = 0;
     for (const point of points) {
       const u = point[vertical ? 1 : 0],
         v = point[vertical ? 0 : 1];
-      if (v >= lo && v <= hi) balance += u > length / 2 ? 1 : -1;
+      if (v >= lo - margin && v <= hi + margin)
+        balance += u > length / 2 ? 1 : -1;
     }
     return { score: peaks.reduce((n, p) => n + scores[p], 0), balance };
   }
