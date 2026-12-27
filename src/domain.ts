@@ -62,10 +62,10 @@ export function pendingReports(
       ? Date.parse(movie.end_date) + day
       : Date.parse(current);
   const start = Date.parse(movie.start_date);
-  // Voided dates are reserved by the database and can only be restored in Records.
+  // Voiding keeps the record's identity, but reopens the reporting day.
   const recorded = new Set(
     rows
-      .filter((r) => r.assignment_id === movie.id && (r.verified || r.voided))
+      .filter((r) => r.assignment_id === movie.id && r.verified && !r.voided)
       .map((r) => Date.parse(r.date))
       .filter((date) => date >= start && date < stop),
   );

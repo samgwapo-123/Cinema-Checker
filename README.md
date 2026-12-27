@@ -8,7 +8,7 @@ Use this guide for setup and daily work. See [financial rules](RULES.md) for cal
 
 1. Open the app in your browser and log in. From Home, choose an active movie or add one with its actual start date.
 2. If past reports are missing, a centered pop-up shows the earliest missing date and how many days remain. It covers the start date through yesterday or the movie’s end date, whichever comes first. Choose **Scan Printout** or **Manual Entry**. After saving, the next missing date appears.
-3. To work on today’s report instead, choose **Do this later** or press Escape. Reopen the movie to resume. Saved days are skipped. Restore voided dates in Records.
+3. To work on today’s report instead, choose **Do this later** or press Escape. Reopen the movie to resume. Voided days are missing again. Restore the original in Records or choose **Review replacement for voided report** when entering new figures for that date.
 4. When scanning, keep the ticket table and Day Total in focus. Use **Rotate photo** until the text is upright, then **Use Photo**. The preview fits inside its frame on both the scan and review screens. If the scanned date differs from the requested one, check the warning and correct the date before saving.
 5. A slow scan can continue while it makes progress. If nothing advances for 90 seconds, retry with **Use Photo** or choose **Enter manually with photo**. You can also choose **Stop scanning** at any time.
 

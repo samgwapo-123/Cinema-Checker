@@ -320,7 +320,30 @@ export default function Entry({
                 This date already has a {collision.voided ? "voided" : "saved"}{" "}
                 record.{" "}
                 {collision.voided ? (
-                  "Restore from Records first."
+                  data.version ? (
+                    "Choose another date or replace it from a new entry."
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        review({
+                          ...data,
+                          file,
+                          reading,
+                          turns,
+                          id: collision.id,
+                          version: collision.version,
+                          price: collision.price,
+                          sr_discount: collision.sr_discount,
+                          pwd_discount: collision.pwd_discount,
+                          voided: false,
+                          verified: false,
+                        })
+                      }
+                    >
+                      Review replacement for voided report
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"

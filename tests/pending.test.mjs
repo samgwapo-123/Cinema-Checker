@@ -19,7 +19,19 @@ test("ask for Dec 25, 26 and 27 in order, leaving today available separately", (
   assert.equal(pendingReports(movie, rows, today), null);
 });
 
-test("resume gaps, respecting assignment, end date and reserved voided dates", () => {
+test("voiding Dec 26 reopens both missed dates until replaced or restored", () => {
+  const rows = [report("2026-12-26")];
+  const due = () => pendingReports(movie, rows, "2026-12-27");
+  assert.deepEqual(due(), { date: "2026-12-25", remaining: 1 });
+  rows[0].voided = true;
+  assert.deepEqual(due(), { date: "2026-12-25", remaining: 2 });
+  rows.push(report("2026-12-25"));
+  assert.deepEqual(due(), { date: "2026-12-26", remaining: 1 });
+  rows[0].voided = false;
+  assert.equal(due(), null);
+});
+
+test("resume gaps, respecting assignment and end date", () => {
   const rows = [
     report("2026-12-27"),
     { ...report("2026-12-25"), voided: true },
@@ -29,7 +41,7 @@ test("resume gaps, respecting assignment, end date and reserved voided dates", (
   ];
   assert.deepEqual(
     pendingReports({ ...movie, end_date: "2026-12-27" }, rows, "2027-01-02"),
-    { date: "2026-12-26", remaining: 1 },
+    { date: "2026-12-25", remaining: 2 },
   );
   assert.equal(pendingReports({ ...movie, archived: true }, [], today), null);
   assert.equal(pendingReports(movie, [], movie.start_date), null);
