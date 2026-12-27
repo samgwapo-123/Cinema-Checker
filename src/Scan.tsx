@@ -53,10 +53,18 @@ export default function Scan({ onResult, pricing }: Props) {
     running.current = controller;
     setStatus("Preparing scanner…");
     setError("");
-    const timer = window.setTimeout(() => {
-      cancel();
-      setError("The scan timed out. Retry or enter the figures manually.");
-    }, 90000);
+    let timer: number | undefined;
+    function watchProgress() {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        controller.abort();
+        setStatus("");
+        setError(
+          "No scan progress for 90 seconds. Retry or enter the figures manually.",
+        );
+      }, 90_000);
+    }
+    watchProgress();
     controller.signal.addEventListener("abort", () => clearTimeout(timer), {
       once: true,
     });
@@ -64,7 +72,11 @@ export default function Scan({ onResult, pricing }: Props) {
       const text = await readPrintout(
         image,
         controller.signal,
-        (percent) => setStatus("Reading ticket table… " + percent + "%"),
+        (stage, percent) => {
+          watchProgress();
+          if (stage === "recognizing text")
+            setStatus("Reading ticket table… " + percent + "%");
+        },
         pricing,
         turns,
       );

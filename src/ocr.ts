@@ -31,25 +31,33 @@ async function preprocess(file: File, turns: number) {
 export async function readPrintout(
   file: File,
   signal: AbortSignal,
-  progress: (value: number) => void,
+  progress: (stage: string, percent: number) => void,
   pricing: Pricing,
   turns = 0,
 ) {
   const canvas = await preprocess(file, turns);
+  signal.throwIfAborted();
+  progress("table prepared", 100);
   const { default: tesseract } = await import("tesseract.js");
   signal.throwIfAborted();
   const assets = new URL(
     import.meta.env.BASE_URL + "ocr",
     window.location.origin,
   ).href;
+  // A repeated worker message must not keep a stalled scan alive.
+  const reached = new Map<string, number>();
   const worker = await tesseract.createWorker("eng", tesseract.OEM.LSTM_ONLY, {
     workerPath: assets + "/worker.min.js",
     workerBlobURL: false,
     corePath: assets,
     langPath: assets,
     logger: (event) => {
-      if (event.status === "recognizing text" && !signal.aborted)
-        progress(Math.round(event.progress * 100));
+      if (signal.aborted) return;
+      const percent = Math.round(event.progress * 100);
+      if (percent > (reached.get(event.status) ?? -1)) {
+        reached.set(event.status, percent);
+        progress(event.status, percent);
+      }
     },
     // Failed jobs already reject their promises. Avoid a second uncaught exception.
     errorHandler: () => {},
