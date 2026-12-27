@@ -47,10 +47,8 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
-  const path =
-    request.mode === "navigate" && url.pathname === "/"
-      ? "/index.html"
-      : url.pathname;
+  const path = url.pathname;
+  if (path === "/" && request.mode !== "navigate") return;
   if (!files.includes(path)) return;
   event.respondWith(
     (async () => {

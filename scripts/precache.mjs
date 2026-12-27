@@ -35,7 +35,8 @@ await writeFile(
   "const version=" +
     JSON.stringify("cinema-static-" + hash.digest("hex").slice(0, 20)) +
     ";\nconst files=" +
-    JSON.stringify(files) +
+    // Cloudflare redirects /index.html. Cache the final URL for navigations.
+    JSON.stringify(files.map((path) => path === "/index.html" ? "/" : path)) +
     ";\n" +
     source,
 );
