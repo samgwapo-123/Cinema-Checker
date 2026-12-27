@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Movie, Report } from "./domain";
+import { ticketCount, type Movie, type Report } from "./domain";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -59,7 +59,9 @@ export async function saveMovie(movie: Movie) {
     );
 }
 export async function persist(row: Report, ack: boolean) {
-  const { error } = await db.rpc("save_report", { payload: { ...row, ack } });
+  const { error } = await db.rpc("save_report", {
+    payload: { ...row, admissions: ticketCount(row), ack },
+  });
   if (error) throw error;
 }
 export function message(e: unknown) {

@@ -41,6 +41,12 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
     ),
   );
 
+  await db.exec(
+    await readFile(
+      new URL("20261226170618_count_all_ticket_rows.sql", migration),
+      "utf8",
+    ),
+  );
   const login = (id) =>
     db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
   const query = async (sql, args = []) => (await db.query(sql, args)).rows;
@@ -163,12 +169,17 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
         ...draft,
         version: 1,
         ack: true,
+        admissions: 446,
         specials: [
           { name: "Free pass", qty: 2, price: 0, included: false },
           { name: "MTRCB", qty: 1, price: 10, included: false },
           { name: "Already included", qty: 2, price: 10, included: true },
         ],
       };
+      await assert.rejects(
+        save({ ...edit, admissions: 441 }),
+        /including every special ticket/,
+      );
       await save(edit);
       await assert.rejects(save({ ...edit, voided: true }), /changed/);
       assert.equal(

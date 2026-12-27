@@ -100,7 +100,7 @@ export function cumulative(rows: Report[], id: string, date: string) {
   );
   return {
     ...split(gross),
-    admissions: selected.reduce((n, r) => n + r.admissions, 0),
+    admissions: selected.reduce((n, r) => n + ticketCount(r), 0),
   };
 }
 
