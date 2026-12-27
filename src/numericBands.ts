@@ -2,16 +2,18 @@
 // then match isolated digits to rendered glyphs at several ink thresholds.
 // These are candidates only. Require independent totals before using them.
 type Band = { top: number; left: number; right: number; y: number };
-export function numericBands(c: HTMLCanvasElement) {
+export function numericBands(c: HTMLCanvasElement, wideHeader = false) {
   const w = c.width,
     h = c.height;
-  const start = Math.floor(0.59 * w),
-    span = Math.ceil(0.68 * w) - start;
+  // A crop that includes the From/Until header has a larger left margin
+  // variation. Keep the first gross digits outside the Admits window.
+  const start = Math.floor((wideHeader ? 0.555 : 0.59) * w),
+    span = Math.ceil((wideHeader ? 0.645 : 0.68) * w) - start;
   const image = c.getContext("2d")!.getImageData(start, 0, span, h).data;
   const rows: Band[] = [];
-  for (let y = Math.floor(h * 0.17); y < h; y++) {
+  for (let y = Math.floor(h * (wideHeader ? 0.24 : 0.17)); y < h; y++) {
     let xs = [];
-    for (let x = Math.floor(0.59 * w); x < 0.68 * w; x++)
+    for (let x = start; x < start + span; x++)
       if (image[(y * span + x - start) * 4] < 200) xs.push(x);
     if (xs.length < 3 || xs.length > w * 0.05) continue;
     let last = rows.at(-1);
@@ -25,7 +27,14 @@ export function numericBands(c: HTMLCanvasElement) {
   }
   const lines = rows.filter((a) => a.y - a.top > 10);
 
-  if (lines.length < 6 || lines.length > 100) return [];
+  // "Admits" can be mistaken for a count above the date row. Discard
+  // only an isolated heading, separated by more than three digit heights.
+  if (
+    lines.length > 4 &&
+    lines[1].top - lines[0].y > 3 * (lines[1].y - lines[1].top)
+  )
+    lines.shift();
+  if (lines.length < 4 || lines.length > 100) return [];
   return readNumbers(c, lines);
 }
 function readNumbers(c: HTMLCanvasElement, lines: Band[]) {
@@ -101,7 +110,7 @@ function readNumbers(c: HTMLCanvasElement, lines: Band[]) {
         ),
       );
     }
-  return lines.map(({ left, right, top, y }) => {
+  return lines.map(({ right, top, y }, index) => {
     const height = y - top + 1;
     const x0 = right - Math.round(w * 0.075),
       width = Math.round(w * 0.225);
@@ -155,7 +164,12 @@ function readNumbers(c: HTMLCanvasElement, lines: Band[]) {
       return digits;
     }
     const boundary = Math.round(w * 0.107);
-    return [25, 45, 60, 85, 110].map((t) => ({
+    // The two footer lines often have lighter ink than the detail rows.
+    const thresholds =
+      index >= lines.length - 2
+        ? [15, 25, 35, 45, 60, 85, 110]
+        : [25, 45, 60, 85, 110];
+    return thresholds.map((t) => ({
       count: read(0, boundary, t),
       gross: read(boundary, width - 1, t),
     }));

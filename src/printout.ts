@@ -107,7 +107,15 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
       .find((l) => /\bAC Cinema\s+\d/i.test(l))
       ?.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, ""),
   };
-  if (!date || !day || missing || !times.size)
+  // Each standard category appears at most once in a showing. A missing
+  // time separator must not make several showings look like one.
+  if (
+    ["r", "sr", "pwd"].some(
+      (key) => rows.filter((row) => row.key === key).length > times.size,
+    )
+  )
+    result.screens = NaN;
+  if (!date || !day || missing || !result.screens)
     warnings.push(
       "Some details were unclear. Check the date, showings, ticket lines and day total.",
     );

@@ -104,7 +104,6 @@ export function tableImage(image: ImageBitmap, turns: number) {
     Math.sqrt(5_000_000 / ((right - left) * (bottom.y - top.y))),
   );
   const output = document.createElement("canvas");
-  if (curved) output.dataset.curved = "true";
   const width = (output.width = Math.round((right - left) * zoom));
   const height = (output.height = Math.round((bottom.y - top.y) * zoom));
   const out = output.getContext("2d", { willReadFrequently: curved })!,

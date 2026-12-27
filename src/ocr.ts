@@ -1,5 +1,5 @@
 import { parseReport } from "./printout.ts";
-import type { Pricing } from "./domain";
+import { ticketCount, type Pricing } from "./domain.ts";
 import { tableImage } from "./reportImage.ts";
 import { numericBands } from "./numericBands.ts";
 import { foldedReading } from "./folded.ts";
@@ -87,13 +87,30 @@ export async function readPrintout(
       });
       const { data } = await worker.recognize(canvas);
       const reading = parseReport(data.text, pricing);
-      if (canvas.dataset.curved && (!reading || reading.official === null)) {
-        const recovered = foldedReading(
-          data.text,
-          numericBands(canvas),
-          pricing,
-        );
-        if (recovered) return recovered;
+      if (
+        !reading ||
+        reading.official === null ||
+        reading.printedAdmissions !== ticketCount(reading) ||
+        reading.warnings.length
+      ) {
+        const header = /\bFrom\b.*\bUntil\b/i.test(data.text);
+        for (const wide of [header, !header]) {
+          const recovered = foldedReading(
+            data.text,
+            numericBands(canvas, wide),
+            pricing,
+          );
+          if (recovered) {
+            if (reading?.printedNet !== undefined)
+              recovered.printedNet = reading.printedNet;
+            if (reading?.film) recovered.film = reading.film;
+            if (reading)
+              recovered.warnings.push(
+                ...reading.warnings.filter((w) => w.includes("discount")),
+              );
+            return recovered;
+          }
+        }
       }
       return reading;
     } finally {

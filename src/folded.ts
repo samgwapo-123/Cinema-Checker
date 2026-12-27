@@ -1,77 +1,116 @@
 import { calculate, discounted, ticketCount, type Pricing } from "./domain.ts";
-import type { Reading } from "./printout.ts";
+import { category, type Reading } from "./printout.ts";
 
 type Cell = { count: string; gross: string };
 type Key = "r" | "sr" | "pwd";
 
-// Only use this fallback for complete standard ticket groups. An unknown
-// label, special pass or missing row must stay on the normal review path.
+function reportDate(text: string) {
+  const dates = [...text.matchAll(/^\s*(\d{2})\/(\d{2})\/(\d{4})\s*$/gm)];
+  if (dates.length > 1) return;
+  if (dates.length) {
+    const [, d, m, y] = dates[0];
+    return [y, m, d].join("-");
+  }
+  // The header uses month/day/year. Only recover a damaged date if both
+  // printed endpoints describe exactly one day.
+  const range = text.match(
+    /\bFrom\b.*?\b(\d{1,2})\/(\d{2})\/?(\d{4})\b.*?\bUntil\b.*?\b(\d{1,2})\/(\d{2})\/?(\d{4})\b/i,
+  );
+  if (!range) return;
+  const [, m, d, y, m2, d2, y2] = range;
+  const start = [y, m.padStart(2, "0"), d].join("-");
+  const end = [y2, m2.padStart(2, "0"), d2].join("-");
+  if (
+    Date.parse(end) - Date.parse(start) === 86400000 &&
+    new Date(start).toISOString().startsWith(start)
+  )
+    return start;
+}
+
+function quantity(reads: Cell[], key: Key, pricing: Pricing) {
+  const price = discounted(
+    pricing.price,
+    key === "r" ? 0 : key === "sr" ? pricing.sr_discount : pricing.pwd_discount,
+  );
+  if (!price.isPositive()) return;
+  const candidates = new Set<number>();
+  for (const { gross } of reads) {
+    const qty = Math.round(Number(gross) / Number(price.mul(100)));
+    if (
+      Number.isSafeInteger(qty) &&
+      qty > 0 &&
+      price.mul(qty).mul(100).toFixed(0) === gross
+    )
+      candidates.add(qty);
+  }
+  if (candidates.size === 1) return [...candidates][0];
+  const count = Number(reads[0]?.count);
+  if (
+    !candidates.size &&
+    Number.isSafeInteger(count) &&
+    count > 0 &&
+    reads.every((v) => v.count === String(count))
+  )
+    return count;
+}
+
+// A screening has one subtotal and only the ticket types sold. Match the
+// printed counts independently before accepting a variable-length group.
 export function foldedReading(
   text: string,
   bands: Cell[][],
   pricing: Pricing,
 ): Reading | null {
-  const dates = [...text.matchAll(/^\s*(\d{2})\/(\d{2})\/(\d{4})\s*$/gm)];
-  if (dates.length !== 1 || bands.length < 6 || (bands.length - 2) % 4)
+  const date = reportDate(text);
+  if (
+    !date ||
+    bands.length < 4 ||
+    bands.length > 100 ||
+    (text.match(/\bDay Total\b/gi)?.length ?? 0) > 1
+  )
     return null;
   const keys: Key[] = [];
   for (const line of text.split("\n")) {
-    const label = line.match(/\bREG\s+(.*)/i)?.[1];
+    const label = line.match(/\b(?:REG|S8?C\d*|PWD\d*)\b.*/i)?.[0];
     if (!label) continue;
-    if (/^SC\s*\d/i.test(label)) keys.push("sr");
-    else if (/^PWD\s*\d/i.test(label)) keys.push("pwd");
-    else if (/^\d/.test(label)) keys.push("r");
-    else return null;
+    const key =
+      category(label) ?? (/^REG\s+\d+[.,%\s]/i.test(label) ? "r" : undefined);
+    if (!key) return null;
+    keys.push(key);
   }
-  const screens = (bands.length - 2) / 4;
-  if (keys.length !== screens * 3) return null;
+  const screens = bands.length - 2 - keys.length;
+  if (screens < 1 || screens > keys.length || keys.length > screens * 3)
+    return null;
   const totals = { r: 0, sr: 0, pwd: 0, specials: [] };
+  let index = 0;
   for (let i = 0; i < screens; i++) {
-    const group = keys.slice(i * 3, i * 3 + 3);
-    if (new Set(group).size !== 3) return null;
+    const group = new Set<Key>();
     let admissions = 0;
-    for (const [j, key] of group.entries()) {
-      const price = discounted(
-        pricing.price,
-        key === "r"
-          ? 0
-          : key === "sr"
-            ? pricing.sr_discount
-            : pricing.pwd_discount,
-      );
-      if (!price.isPositive()) return null;
-      const candidates = new Set<number>();
-      for (const { gross } of bands[i * 4 + j]) {
-        if (!gross) continue;
-        const qty = Math.round(Number(gross) / Number(price.mul(100)));
-        if (
-          Number.isSafeInteger(qty) &&
-          qty > 0 &&
-          price.mul(qty).mul(100).toFixed(0) === gross
-        )
-          candidates.add(qty);
-      }
-      // A blurred sale can still have a clear count. Require unanimous reads
-      // and keep the independent screening and day checks below.
-      const reads = bands[i * 4 + j];
-      const count = Number(reads[0]?.count);
-      if (
-        !candidates.size &&
-        Number.isSafeInteger(count) &&
-        count > 0 &&
-        reads.every((v) => v.count === String(count))
-      )
-        candidates.add(count);
-      if (candidates.size !== 1) return null;
-      const [qty] = candidates;
+    while (index < keys.length) {
+      const key = keys[index];
+      if (group.has(key)) return null;
+      group.add(key);
+      const qty = quantity(bands[index + i], key, pricing);
+      if (!qty) return null;
       totals[key] += qty;
       admissions += qty;
+      index++;
+      const subtotal = bands[index + i];
+      const remaining = keys.length - index;
+      const groupsLeft = screens - i - 1;
+      if (
+        remaining >= groupsLeft &&
+        remaining <= groupsLeft * 3 &&
+        subtotal.some((v) => v.count === String(admissions))
+      )
+        break;
+      if (index === keys.length) return null;
     }
-    if (!bands[i * 4 + 3].some((v) => v.count === String(admissions)))
-      return null;
+    if (!admissions) return null;
   }
+  if (index !== keys.length) return null;
   const count = ticketCount(totals);
-  const gross = calculate({ ...totals, ...pricing })
+  const gross = calculate({ ...pricing, ...totals })
     .gross.mul(100)
     .toFixed(0);
   if (
@@ -79,15 +118,14 @@ export function foldedReading(
     !bands.at(-2)!.some((v) => v.gross === gross)
   )
     return null;
-  const [, d, m, y] = dates[0];
   return {
     ...totals,
-    date: [y, m, d].join("-"),
+    date,
     screens,
     official: Number(gross) / 100,
     printedAdmissions: count,
     warnings: [
-      "The paper was uneven. Counts were recovered from line sales and checked against showing admissions and day totals. Verify every figure, including net.",
+      "Some text was unclear. Counts were checked against each screening and the day totals. Verify the date and all figures, including net.",
     ],
   };
 }
