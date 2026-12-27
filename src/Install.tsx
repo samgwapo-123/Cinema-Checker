@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+// Start on the landing page so installation and asset download can begin before login.
+const registration =
+  import.meta.env.PROD && "serviceWorker" in navigator
+    ? navigator.serviceWorker.register("/sw.js").catch(() => null)
+    : null;
 type InstallEvent = Event & { prompt: () => Promise<{ outcome: string }> };
 let offer: InstallEvent | undefined;
 let installed = false;
@@ -127,7 +132,7 @@ export function OfflineAssets({ home }: { home: boolean }) {
   const [waiting, setWaiting] = useState<ServiceWorker>();
   const [note, setNote] = useState("");
   useEffect(() => {
-    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
+    if (!registration) return;
     const sw = navigator.serviceWorker;
     const controller = new AbortController();
     const options = { signal: controller.signal };
@@ -140,8 +145,10 @@ export function OfflineAssets({ home }: { home: boolean }) {
       options,
     );
     sw.ready.then(() => setReady(true));
-    sw.register("/sw.js")
+    registration
       .then((reg) => {
+        if (!reg) throw Error("Registration failed");
+        if (controller.signal.aborted) return;
         const check = () => {
           if (reg.waiting && sw.controller) setWaiting(reg.waiting);
           const next = reg.installing;

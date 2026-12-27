@@ -11,6 +11,7 @@ export type Snapshot = Ledger & {
 };
 const store = "accounts";
 const scope = import.meta.env.VITE_SUPABASE_URL + "|";
+export const deviceAccount = scope + "offline-owner";
 let opened: Promise<IDBDatabase> | undefined;
 function database() {
   return (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -172,8 +173,7 @@ export function syncLedger(uid: string, change?: Change) {
 }
 export async function pendingPhoto(path: string) {
   const uid = path.split("/")[0];
-  const { data } = await db.auth.getSession();
-  if (data.session?.user.id !== uid) return;
+  if (localStorage.getItem(deviceAccount) !== uid) return;
   const state = await read(uid);
   for (const item of state?.queue ?? [])
     if ("row" in item && item.row.path === path && item.file) return item.file;

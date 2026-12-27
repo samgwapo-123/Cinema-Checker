@@ -116,6 +116,10 @@ function App({ uid }: { uid: string }) {
   useEffect(() => {
     function connection() {
       network(navigator.onLine);
+      if (!navigator.onLine)
+        set(
+          (current) => current && { ...current, local: true, issue: undefined },
+        );
     }
     window.addEventListener("online", connection);
     window.addEventListener("offline", connection);

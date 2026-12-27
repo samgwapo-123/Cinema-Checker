@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { User } from "@supabase/supabase-js";
 import { Clapperboard } from "lucide-react";
 import { configured, db, message } from "./data";
 import { account, login, sendLink, finishLink, type Backup } from "./account";
 import { Codes, Password } from "./Profile";
 import { Install } from "./Install";
+import { deviceAccount } from "./offline";
 
 const titles = {
   login: "Log In",
@@ -17,9 +17,12 @@ type Screen = keyof typeof titles;
 export default function Auth({
   children,
 }: {
-  children: (user: User) => ReactNode;
+  children: (user: { id: string }) => ReactNode;
 }) {
-  const [user, setUser] = useState<User | null>();
+  const [user, setUser] = useState<{ id: string } | null | undefined>(() => {
+    const id = !navigator.onLine && localStorage.getItem(deviceAccount);
+    return id ? { id } : navigator.onLine ? undefined : null;
+  });
   const [screen, change] = useState<Screen>("login");
   const [username, name] = useState("");
   const [busy, lock] = useState(false);
@@ -30,9 +33,14 @@ export default function Auth({
   const [banner, announce] = useState("");
   useEffect(() => {
     if (!configured) return;
-    const { data } = db.auth.onAuthStateChange((_, s) =>
-      setUser(s?.user ?? null),
-    );
+    const { data } = db.auth.onAuthStateChange((event, s) => {
+      // The remembered ID selects local records only. Server writes still require
+      // a matching Supabase session, even after a long period without internet.
+      if (event === "SIGNED_OUT") localStorage.removeItem(deviceAccount);
+      if (s?.user) localStorage.setItem(deviceAccount, s.user.id);
+      if (!s && !navigator.onLine && event === "INITIAL_SESSION") return;
+      setUser(s?.user ?? null);
+    });
     finishLink()
       .then((link) => {
         if (link?.verified)
