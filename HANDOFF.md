@@ -17,7 +17,7 @@ Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user
 
 - The original slow stage was not captured. The fixed 90-second cutoff could cancel active work. The scanner now stops after 90 seconds without progress. See [test evidence](STATUS.md#local-verification) for the simulated delays. Physical phone performance remains unverified.
 - Browser storage can be removed by the device. Unsubmitted drafts are not persisted. Keep pending work on the same private device until synced. Conflicts require checking the private backup before any discard.
-- Email recovery redirects, real email delivery and phone installation still need verification. `src/main.tsx` uploads original photos on save, so storage growth needs monitoring.
+- Supabase Auth Site URL and the single allowed redirect match the live app root. Real email delivery and phone installation still need verification. `src/main.tsx` uploads original photos on save, so storage growth needs monitoring.
 
 ## Key decisions
 
@@ -26,7 +26,7 @@ Start with [AGENTS.md](AGENTS.md). Use [README.md](README.md) for setup and user
 
 ## Next 3 tasks
 
-1. Verify Supabase Auth Site URL and Redirect URLs for the production origin. This requires dashboard access.
+1. Configure custom SMTP with an approved sender and provider credentials in Supabase Auth. Until then, only project team addresses can receive email. Keep recovery codes available.
 2. Test the shared link, mobile installation and updates on physical Android and iPhone devices. Confirm the offline-ready indicator before disconnecting and verify the sample ticket counts after a cold launch.
 3. Use disposable accounts to verify sync after expiry, cross-device conflicts, private photo upload, account isolation and recovery email delivery. Clean up fixtures before sharing more widely.
 

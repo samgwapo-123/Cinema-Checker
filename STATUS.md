@@ -1,6 +1,6 @@
 # Cinema Checker status
 
-Application and test baseline at `3d0f497`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
+Application and test baseline at `dc78cad`. See [README](README.md) for daily use and [HANDOFF](HANDOFF.md) for the next three tasks. The commit guide tracks application changes and their tests. Documentation-only revisions may follow this baseline.
 
 | Area | State | Evidence or remaining work |
 | --- | --- | --- |
@@ -10,13 +10,13 @@ Application and test baseline at `3d0f497`. See [README](README.md) for daily us
 | Supabase | Previously deployed | See the historical live checks below. Recent browser tests used a simulated backend. |
 | Mobile installation | Deployed | Optional Android installation, iPhone instructions, in-app browser help and Settings entry. Verify on actual phones. |
 | Offline and updates | Deployed | Static asset cache, account-specific queue, version checks, conflict backup and a Home update prompt. |
-| Rollout | Hosted | [Cloudflare Workers](https://cinema-checker.psalm-dev.workers.dev/) builds main with both public Supabase variables. Verify Auth redirects and device installation. |
+| Rollout | Hosted | [Cloudflare Workers](https://cinema-checker.psalm-dev.workers.dev/) builds main with both public Supabase variables. Supabase Auth redirects are configured. Verify email delivery and device installation. |
 
 ## Local verification
 - **Production preview.** Two tests passed in Chrome with simulated API responses. The offline test disconnects after first login, saves a movie and reviewed figures, checks backup and sign-out protection, advances the clock past token expiry and reloads. It exports Excel, reads the reference photo locally, reconnects, refreshes the session, checks one movie and report write and retains a conflicting edit. The second test checks iPhone instructions using a simulated user agent. Native installation and live sync still need device testing.
 - **Earlier OCR baseline.** All six simulated-backend tests passed with one worker and the local reference photo. The live-only account test was skipped. Both normal and delayed scans used real on-device OCR in Chrome. The normal run reached review in 22.8 seconds. This measurement is specific to the test machine.
 - **Timeout investigation.** The original suite failure did not capture the slow stage. Both the app and the test used fixed 90-second deadlines. Advancing the page clock by 50 seconds during worker loading and another 50 during language loading reproduced cancellation even when the scanner was advancing. The same test now reaches review with the expected figures. The timeout resets when table preparation finishes or a worker stage advances. Repeated progress values are ignored. A separate 91-second simulated stall confirmed that manual entry remains available. The browser test now checks for a scanner error as well as a review date.
-- At this baseline, all 26 Node tests passed and the production build succeeded. Vite warned about large bundles. The figures below describe local results, with separate live checks recorded later in this document.
+- At this baseline, all 27 Node tests passed and the production build succeeded. Vite warned about large bundles. The figures below describe local results, with separate live checks recorded later in this document.
 - The Chrome reminder test uses December 28 in Manila. It checks December 25–27 in order, scan navigation, keyboard focus, Escape, deferral, reload and completion before today.
 - The reference-photo test uses a simulated backend and asserts that no report or photo is uploaded. It checks four rotations at 1280×900, 812×375 and 375×812 before running OCR once. It also checks review layout and the date mismatch warning. The photo yielded 202 regular, 41 senior, 9 PWD and 3 free monitoring passes, 255 admissions and ₱72,358 gross. The [printed net discrepancy](RULES.md) still requires acknowledgment.
 - The strict TypeScript and Vite build produced a 7,177,829-byte spreadsheet bundle before compression. The worker caches it for offline use, and the app loads it on Open Excel. The largest individual OCR asset was 3,905,767 bytes. All 97 files listed by the generated production worker existed in `dist`.
@@ -34,14 +34,14 @@ Cleanup checks found zero QA accounts, assignments, images or temporary policies
 
 ## Still to verify
 - Test camera capture on target phones and additional formats. The supplied sideways Detailed Distributors Report passed local upload, OCR, field review and closing preview with a simulated API. New layouts and advance or fee rules need more examples.
-- Verify real email delivery, redirect configuration and physical cross-device use. Email verification and reset callbacks passed with simulated email links. No test mail was sent.
+- The Supabase dashboard confirmed the production root as both Site URL and the only allowed redirect. Custom SMTP is disabled. Verify real email delivery and physical cross-device use. Email verification and reset callbacks passed with simulated email links. No test mail was sent.
 - Test the exported file in the intended Excel version. Import transfers ticket counts and supported pass rows one day at a time. The app does not recreate arbitrary workbooks, macros or extra sheets.
 - Verify HTTPS installation, clipboard access, profile links and app updates on the approved host. Confirm real-device behavior for shared links opened from Messenger.
 
 ## Rollout planning
 
 1. Keep the [Workers build settings](README.md#cloudflare-workers) in sync. The production bundle matched the public Supabase settings, Auth responded with HTTP 200 and all 97 offline files downloaded. Cloudflare redirects /index.html to /. Cache the root directly and test repeat visits after deployment.
-2. Set Supabase Auth redirect URLs for the approved host. Verify recovery links and account isolation using disposable accounts. Check actual install, airplane-mode relaunch, private photo uploads, conflicts, multiple open tabs and updating after a new deployment on Android and iPhone.
+2. Set up custom SMTP for recipients outside the project team. Verify recovery links and account isolation using disposable accounts. Check actual install, airplane-mode relaunch, private photo uploads, conflicts, multiple open tabs and updating after a new deployment on Android and iPhone.
 3. Monitor browser storage and Supabase photo usage. Keep original quality for OCR. Optional compression after recognition, unsaved draft recovery, and notifications remain future work. Sync currently requires the app open on a non-editing screen. Backups are private reference ZIPs, not automatic restores.
 
 ## Commit guide
