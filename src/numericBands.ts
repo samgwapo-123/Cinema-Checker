@@ -2,7 +2,7 @@
 // then match isolated digits to rendered glyphs at several ink thresholds.
 // These are candidates only. Require independent totals before using them.
 type Band = { top: number; left: number; right: number; y: number };
-export function numericBands(c: HTMLCanvasElement, wideHeader = false) {
+export function locateRows(c: HTMLCanvasElement, wideHeader = false) {
   const w = c.width,
     h = c.height;
   // A crop that includes the From/Until header has a larger left margin
@@ -35,7 +35,10 @@ export function numericBands(c: HTMLCanvasElement, wideHeader = false) {
   )
     lines.shift();
   if (lines.length < 4 || lines.length > 100) return [];
-  return readNumbers(c, lines);
+  return lines;
+}
+export function numericBands(c: HTMLCanvasElement, wideHeader = false) {
+  return readNumbers(c, locateRows(c, wideHeader));
 }
 function readNumbers(c: HTMLCanvasElement, lines: Band[]) {
   const w = c.width,

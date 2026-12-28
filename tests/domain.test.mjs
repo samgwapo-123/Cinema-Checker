@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  reconcileShowing,
+  rowQuantity,
+  discounted,
   closing,
   calculate,
   cumulative,
@@ -167,4 +170,29 @@ test("only reviewed gross changes daily and cumulative figures", () => {
   row.use_official = true;
   assert.equal(money(calculate(row).tax), "10.00");
   assert.equal(money(cumulative([row], "1", day.date).net), "100.00");
+});
+
+test("correct only a unique observed count that balances the showing", () => {
+  const group = { r: 81, sr: 4, pwd: 3 },
+    options = { r: ["61", "81"], sr: ["4"], pwd: ["3"] };
+  assert.equal(rowQuantity(discounted(299, 20), ["7"], ["47845"]), 2);
+  assert.deepEqual(reconcileShowing(movie, group, options, [{ count: "68" }]), {
+    ...group,
+    r: 61,
+  });
+  assert.equal(
+    reconcileShowing(movie, group, options, [{ count: "68" }, { count: "88" }]),
+    group,
+  );
+  assert.equal(
+    reconcileShowing(movie, group, options, [{ count: "67" }]),
+    undefined,
+  );
+  assert.equal(
+    reconcileShowing(movie, group, { ...options, r: ["60", "61"] }, [
+      { count: "68" },
+      { count: "67" },
+    ]),
+    undefined,
+  );
 });

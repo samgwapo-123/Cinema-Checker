@@ -275,6 +275,10 @@ test("low contrast printout recovers gross without uploading", async ({
     false,
     process.env.CHECKER_SCREEN,
   );
+  if (process.env.CINEMA_PREVIEW === "1") {
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.context().setOffline(true);
+  }
   await button("Use Photo").click();
   await expect(
     page
@@ -284,6 +288,36 @@ test("low contrast printout recovers gross without uploading", async ({
   await expect(page.getByLabel("Official gross")).toHaveValue("128809.2", {
     timeout: 2000,
   });
+  for (const [label, value] of [
+    ["Screens", "4"],
+    ["Regular (R)", "390"],
+    ["Senior (SR)", "37"],
+    ["PWD", "14"],
+  ]) {
+    await expect(page.getByLabel(label)).toHaveValue(value);
+  }
+  await expect(page.getByText(/Printed admissions 441/)).toBeVisible();
+  await expect(page.getByText("₱11,709.93", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱117,099.27", { exact: true })).toBeVisible();
+  await expect(button("Save & Copy")).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test("a tiny embedded report keeps manual entry available", async ({
+  page,
+}) => {
+  test.skip(!process.env.CHECKER_TINY);
+  const { button, writes } = await openPhoto(page, false, true);
+  await page
+    .getByLabel("Choose printout")
+    .setInputFiles(process.env.CHECKER_TINY);
+  await button("Use Photo").click();
+  await expect(page.locator('section [role="alert"]')).toContainText(
+    "too small",
+    { timeout: 90000 },
+  );
+  await button("Enter manually with photo").click();
+  await expect(page.getByLabel("Official gross")).toHaveValue("");
   expect(writes).toEqual([]);
 });
 
@@ -300,7 +334,7 @@ test("phone Back preserves cancelled review and follows the actual page history"
     ),
   });
   await button("Enter manually with photo").click();
-  const gross = page.getByRole("spinbutton", {name: /Official gross/});
+  const gross = page.getByRole("spinbutton", { name: /Official gross/ });
   await gross.fill("110");
   await expect(page.getByText("₱10.00", { exact: true })).toBeVisible();
   await expect(page.getByText("₱100.00", { exact: true })).toBeVisible();

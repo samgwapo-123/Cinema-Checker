@@ -1,9 +1,10 @@
+import { captureScale } from "./quality.ts";
 import { traceRule } from "./curves.ts";
 // Detect the long horizontal rules of the distributor table. Measure slope
 // independently at the top and bottom to compensate for a tilted phone.
 export function tableImage(image: ImageBitmap, turns: number) {
   const sideways = turns % 2 !== 0;
-  const scale = Math.min(1, 2200 / Math.max(image.width, image.height));
+  const scale = captureScale(image.width, image.height);
   const canvas = document.createElement("canvas");
   const w = (canvas.width = Math.round(
     (sideways ? image.height : image.width) * scale,
@@ -42,8 +43,15 @@ export function tableImage(image: ImageBitmap, turns: number) {
           sum[a + radius] +
           sum[a - radius]) /
         (4 * radius * radius);
-      ink[i] = Math.max(0, Math.min(255, (mean - gray[i] - 6) * 4.7));
+      ink[i] = Math.max(
+        0,
+        Math.min(
+          255,
+          w < 1100 ? (mean - gray[i] - 2) * 8 : (mean - gray[i] - 6) * 4.7,
+        ),
+      );
     }
+  const cutoff = w < 1100 ? 24 : 75;
   const lines: {
     y: number;
     slope: number;
@@ -58,13 +66,14 @@ export function tableImage(image: ImageBitmap, turns: number) {
     for (let x = Math.round(w * 0.32); x < w * 0.68; x += 3) {
       const shift = Math.round((x - w / 2) * slope);
       samples++;
-      for (let y = 0; y < h; y++) if (ink[y * w + x] > 75) counts[y - shift]++;
+      for (let y = 0; y < h; y++)
+        if (ink[y * w + x] > cutoff) counts[y - shift]++;
     }
     for (let y = 0; y < h; y++)
-      if (counts[y] > samples * 0.56) {
+      if (counts[y] > samples * (w < 1100 ? 0.44 : 0.56)) {
         const matches = (x: number) => {
           const i = Math.round(y + (x - w / 2) * slope) * w + x;
-          return ink[i] > 75 || ink[i - w] > 75 || ink[i + w] > 75;
+          return ink[i] > cutoff || ink[i - w] > cutoff || ink[i + w] > cutoff;
         };
         const end = (d: number) => {
           let last = w >> 1;
@@ -89,18 +98,41 @@ export function tableImage(image: ImageBitmap, turns: number) {
   }
   found.sort((a, b) => a.y - b.y);
   while (found.length > 5 && found[1].y - found[0].y > h * 0.125) found.shift();
+  while (found.length > 5 && found.at(-1)!.y - found.at(-2)!.y > h * 0.15)
+    found.pop();
   const top = found[0],
     bottom = found.at(-1);
   if (!top || !bottom || bottom.y - top.y < h * 0.12)
     throw Error("Table not found");
   const left = Math.min(...found.map((l) => l.left)),
     right = Math.max(...found.map((l) => l.right));
-  const curved = top.right - top.left < (right - left) * 0.75;
+  const curved = w >= 1100 && top.right - top.left < (right - left) * 0.75;
+  // Rectify the horizontal scale too when both table edges are visible.
+  // Ignore short subtotal rules and require matching endpoints at each end.
+  const full = found.filter((l) => l.right - l.left > (right - left) * 0.92);
+  const first = full[0],
+    last = full.at(-1);
+  const taper =
+    !curved &&
+    last &&
+    full.length >= 4 &&
+    last.y - first.y > (bottom.y - top.y) * 0.6 &&
+    full.every((l) => {
+      const t = (l.y - first.y) / (last.y - first.y);
+      return (
+        Math.abs(l.left - first.left - (last.left - first.left) * t) <
+          w * 0.012 &&
+        Math.abs(l.right - first.right - (last.right - first.right) * t) <
+          w * 0.012
+      );
+    })
+      ? last
+      : null;
   const curves = curved ? found.map((l) => traceRule(ink, w, l)) : null;
   // The output canvas and its RGBA staging buffer coexist during sampling.
   // Bound both even if background lines span the entire camera frame.
   const zoom = Math.min(
-    curved ? 2 : 2.5,
+    w < 1100 ? 4 : curved ? 2 : 2.5,
     Math.sqrt(5_000_000 / ((right - left) * (bottom.y - top.y))),
   );
   const output = document.createElement("canvas");
@@ -109,7 +141,7 @@ export function tableImage(image: ImageBitmap, turns: number) {
   const out = output.getContext("2d", { willReadFrequently: curved })!,
     data = out.createImageData(width, height);
   for (let x = 0; x < width; x++) {
-    const u = left + x / zoom;
+    const base = left + x / zoom;
     let n = 1;
     for (let y = 0; y < height; y++) {
       const level = top.y + y / zoom;
@@ -117,10 +149,17 @@ export function tableImage(image: ImageBitmap, turns: number) {
       const a = found[n - 1],
         b = found[n],
         t = (level - a.y) / (b.y - a.y);
+      let u = base;
+      if (taper) {
+        const depth = (level - first.y) / (taper.y - first.y);
+        const start = first.left + depth * (taper.left - first.left);
+        const end = first.right + depth * (taper.right - first.right);
+        u = Math.max(0, Math.min(w - 2, start + (x / width) * (end - start)));
+      }
       const v = curves
         ? curves[n - 1][Math.floor(u)] * (1 - t) + curves[n][Math.floor(u)] * t
         : level + (u - w / 2) * (a.slope * (1 - t) + b.slope * t);
-      if (Math.min(level - a.y, b.y - level) < 1.9) {
+      if (v < 0 || v >= h - 1 || Math.min(level - a.y, b.y - level) < 1.9) {
         data.data.fill(255, 4 * (y * width + x), 4 * (y * width + x + 1));
         continue;
       }

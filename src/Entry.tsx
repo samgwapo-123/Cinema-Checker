@@ -187,6 +187,9 @@ export default function Entry({
         <input
           type="number"
           inputMode="numeric"
+          className={
+            reading && !Number.isFinite(data[key]) ? "unclear" : undefined
+          }
           min="0"
           required
           value={Number.isFinite(data[key]) ? data[key] : ""}
@@ -273,6 +276,7 @@ export default function Entry({
       <input
         type="number"
         inputMode="decimal"
+        className={reading && data.official == null ? "unclear" : undefined}
         max="999999999.99"
         min="0"
         step="0.01"
@@ -329,6 +333,11 @@ export default function Entry({
                 Report date
                 <input
                   type="date"
+                  className={
+                    reading && !reading.date && data.date === seed.date
+                      ? "unclear"
+                      : undefined
+                  }
                   required
                   value={data.date}
                   onChange={(e) => change({ date: e.target.value })}

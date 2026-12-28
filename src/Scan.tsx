@@ -3,7 +3,7 @@ import type { Reading } from "./printout";
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImageUp, ScanText } from "lucide-react";
 import { CameraCapture } from "./CameraCapture";
-import { orientation } from "./orientation";
+import { orientation, photoBounds } from "./orientation";
 import { acceptedImages, imageError, readPrintout } from "./ocr";
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
 export default function Scan({ onResult, pricing }: Props) {
   const [turns, rotate] = useState(0);
   const [size, setSize] = useState<number[]>();
+  const [region, setRegion] = useState<ReturnType<typeof photoBounds>>();
   const [camera, openCamera] = useState(false);
   const upload = useRef<HTMLInputElement>(null);
   const running = useRef<AbortController | null>(null);
@@ -54,6 +55,7 @@ export default function Scan({ onResult, pricing }: Props) {
     running.current = controller;
     setStatus("Preparing scanner…");
     setError("");
+    let column = "";
     let timer: number | undefined;
     function watchProgress() {
       clearTimeout(timer);
@@ -75,15 +77,25 @@ export default function Scan({ onResult, pricing }: Props) {
         controller.signal,
         (stage, percent) => {
           watchProgress();
-          if (stage === "recognizing text")
-            setStatus("Reading ticket table… " + percent + "%");
+          if (stage === "Checking columns") {
+            column = ["ticket categories", "admissions", "gross"][percent];
+            setStatus("Checking " + column + "…");
+          } else if (stage === "recognizing text")
+            setStatus(
+              "Reading " + (column || "ticket table") + "… " + percent + "%",
+            );
         },
         pricing,
         turns,
         size,
+        region,
       );
       if (controller.signal.aborted) return;
       if (text) onResult(image, turns, text);
+      else if (region)
+        setError(
+          "The report inside this screenshot is too small to read reliably. Upload the original photo or enter figures manually.",
+        );
       else
         setError(
           "Could not read one day of ticket table. Rotate the photo or try manual entry.",
@@ -129,6 +141,7 @@ export default function Scan({ onResult, pricing }: Props) {
                 onLoad={({ currentTarget: img }) => {
                   if (!size) {
                     rotate(orientation(img));
+                    setRegion(photoBounds(img));
                     setSize([img.naturalWidth, img.naturalHeight]);
                   }
                 }}

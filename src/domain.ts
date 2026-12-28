@@ -244,3 +244,70 @@ export function closestStandardGross(
   }
   return matches.values().next().value;
 }
+
+// Rank observed quantities and price-derived alternatives by agreement
+// with both columns. A tie is too weak to use for a ticket row.
+export function rowQuantity(unit: Decimal, counts: string[], sales: string[]) {
+  if (!unit.isPositive()) return;
+  const cents = unit.mul(100);
+  const options = new Set([
+    ...counts.map(Number),
+    ...sales.map((g) => Math.round(Number(g) / cents.toNumber())),
+  ]);
+  function differences(expected: string, observations: string[]) {
+    return Math.min(
+      4,
+      ...observations
+        .filter((s) => s.length === expected.length)
+        .map((s) => [...s].filter((c, i) => c !== expected[i]).length),
+    );
+  }
+  const ranked = [...options]
+    .filter((q) => Number.isInteger(q) && q > 0 && q <= 5000)
+    .map((q) => {
+      const amount = cents.mul(q).toFixed(0);
+      const cost = differences(amount, sales) + differences(String(q), counts);
+      return { q, cost: sales.includes(amount) ? -1 : cost };
+    })
+    .sort((a, b) => a.cost - b.cost);
+  if (
+    ranked.length &&
+    ranked[0].cost <= 3 &&
+    ranked[0].cost !== ranked[1]?.cost
+  )
+    return ranked[0].q;
+  if (
+    counts.length >= 3 &&
+    counts.every((c) => c === counts[0]) &&
+    Number(counts[0]) > 0 &&
+    Number(counts[0]) <= 5000 &&
+    ranked[0]?.cost !== -1
+  )
+    return Number(counts[0]);
+}
+
+type StandardCounts = Pick<Report, "r" | "sr" | "pwd">;
+// Allow one disputed count per screening, only with a unique correction
+// actually seen by the scanner and supported by a printed subtotal.
+export function reconcileShowing(
+  pricing: Pricing,
+  counts: StandardCounts,
+  options: Record<keyof StandardCounts, string[]>,
+  subtotals: { count: string; gross: string }[],
+) {
+  function supported(group: StandardCounts) {
+    const row = { ...pricing, ...group, specials: [] };
+    const count = String(ticketCount(row)),
+      gross = calculate(row).gross.mul(100).toFixed(0);
+    return subtotals.some((v) => v.count === count || v.gross === gross);
+  }
+  if (supported(counts)) return counts;
+  const matches: StandardCounts[] = [];
+  for (const key of ["sr", "pwd", "r"] as const)
+    for (const qty of new Set(options[key].map(Number))) {
+      if (qty <= 0 || qty > 5000 || !Number.isInteger(qty)) continue;
+      const candidate = { ...counts, [key]: qty };
+      if (supported(candidate)) matches.push(candidate);
+    }
+  if (matches.length === 1) return matches[0];
+}

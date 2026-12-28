@@ -1,4 +1,6 @@
 import {
+  reconcileShowing,
+  rowQuantity,
   closestStandardGross,
   calculate,
   discounted,
@@ -176,6 +178,101 @@ export function blurryTotal(
     official: [...candidates][0],
     warnings: [
       "Estimated gross from faint digits and standard ticket prices. Verify the gross and fill in missing counts.",
+    ],
+  };
+}
+
+// Use the repeated SC/PWD/regular layout only when category labels,
+// screening subtotals and both day columns independently support it.
+export function standardColumns(
+  passes: string[][],
+  bands: Cell[][],
+  pricing: Pricing,
+  draft: Reading,
+): Reading | null {
+  const screens = (bands.length - 2) / 4;
+  if (
+    screens < 2 ||
+    !Number.isInteger(screens) ||
+    passes.length !== bands.length ||
+    !draft.official ||
+    draft.specials.length
+  )
+    return null;
+  const totals = { r: 0, sr: 0, pwd: 0, specials: [] };
+  let senior = 0,
+    pwd = 0,
+    regular = 0;
+  for (let i = 0; i < screens; i++) {
+    const index = i * 4;
+    const labels = passes
+      .slice(index, index + 4)
+      .map((p) => p[0].toUpperCase());
+    if (
+      labels[3] ||
+      labels.some((l) => /PASS|GUEST|MONIT|FREE/.test(l)) ||
+      labels[0].includes("PWD") ||
+      labels[1].includes("SC") ||
+      /SC|PWD/.test(labels[2])
+    )
+      return null;
+    if (labels[0].includes("SC")) senior++;
+    if (labels[1].includes("PWD")) pwd++;
+    if (/REG$/.test(labels[2])) regular++;
+    const group = { r: 0, sr: 0, pwd: 0 };
+    const options: Record<Key, string[]> = { r: [], sr: [], pwd: [] };
+    for (const [offset, key] of (["sr", "pwd", "r"] as const).entries()) {
+      const row = index + offset;
+      const counts = bands[row]
+        .map((x) => x.count)
+        .concat(passes[row][1].replace(/\D/g, ""));
+      const sales = bands[row]
+        .map((x) => x.gross)
+        .concat(passes[row][2].replace(/\D/g, ""));
+      const unit = discounted(
+        pricing.price,
+        key === "sr"
+          ? pricing.sr_discount
+          : key === "pwd"
+            ? pricing.pwd_discount
+            : 0,
+      );
+      const qty = rowQuantity(unit, counts, sales);
+      options[key] = counts;
+      if (!qty) return null;
+      group[key] = qty;
+    }
+    const verified = reconcileShowing(pricing, group, options, [
+      ...bands[index + 3],
+      {
+        count: passes[index + 3][1],
+        gross: passes[index + 3][2].replace(/\D/g, ""),
+      },
+    ]);
+    if (!verified) return null;
+    for (const key of ["r", "sr", "pwd"] as const) totals[key] += verified[key];
+  }
+  if (Math.min(senior, pwd, regular) < Math.ceil(screens / 2)) return null;
+  const count = ticketCount(totals);
+  if (
+    !bands.at(-2)!.some((v) => v.count === String(count)) ||
+    (draft.printedAdmissions !== undefined &&
+      draft.printedAdmissions !== count) ||
+    !calculate({ ...pricing, ...totals })
+      .gross.toDecimalPlaces(2)
+      .equals(draft.official)
+  )
+    return null;
+  return {
+    ...draft,
+    ...totals,
+    printedAdmissions: count,
+    screens,
+    warnings: [
+      ...draft.warnings.filter((w) => w.includes("discount")),
+      draft.date
+        ? "Recovered counts match screening totals and day gross. Check the ticket categories."
+        : "Counts match the screening totals and day gross. The date was unclear. Confirm the report date.",
     ],
   };
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blurryTotal, foldedReading } from "../src/folded.ts";
+import { standardColumns, blurryTotal, foldedReading } from "../src/folded.ts";
 
 test("recognize mixed and regular-only screenings even with damaged times and codes", () => {
   const pricing = { price: 100, sr_discount: 20, pwd_discount: 20 };
@@ -72,4 +72,36 @@ test("a damaged footer only suggests a unique gross supported by multiple readin
     blurryTotal(footer, bands, { ...pricing, pwd_discount: 15 }),
     null,
   );
+});
+
+test("isolated columns require matching categories, daily gross and admissions", () => {
+  const pricing = { price: 100, sr_discount: 20, pwd_discount: 20 };
+  const group = [
+    ["REGSC", "2", "16000"],
+    ["REGPWD", "1", "8000"],
+    ["REG", "3", "30000"],
+    ["", "6", "54000"],
+  ];
+  const passes = [
+    ...group,
+    ...group,
+    ["", "12", "108000"],
+    ["", "12", "108000"],
+  ];
+  const bands = passes.map(([, count, gross]) => [{ count, gross }]);
+  const draft = { official: 1080, specials: [], warnings: [] };
+  assert.equal(standardColumns(passes, bands, pricing, draft).r, 6);
+  assert.equal(
+    standardColumns(passes, bands, pricing, { ...draft, official: 1070 }),
+    null,
+  );
+  assert.equal(
+    standardColumns(passes, bands, pricing, {
+      ...draft,
+      printedAdmissions: 13,
+    }),
+    null,
+  );
+  passes[0][0] = "Guest Pass";
+  assert.equal(standardColumns(passes, bands, pricing, draft), null);
 });
