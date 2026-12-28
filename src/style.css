@@ -582,3 +582,20 @@ summary {
     align-items: flex-start;
   }
 }
+
+.capture-quality {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  background: #fee2e2;
+  color: #991b1b;
+}
+.capture-quality.small,
+.capture-quality.glare {
+  background: #fef3c7;
+  color: #854d0e;
+}
+.capture-quality.ready {
+  background: #dcfce7;
+  color: #14532d;
+}

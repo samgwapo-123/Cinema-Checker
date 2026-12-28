@@ -46,10 +46,11 @@ test("in-app camera releases the stream before review and on cancellation", asyn
   });
   const { button, writes } = await openPhoto(page, false, true);
   await button("Take Photo").click();
+  await expect(page.getByText(/Too dark/)).toBeVisible();
   await button("Capture photo").click();
   await expect(page.getByAltText("Original printout")).toHaveJSProperty(
     "naturalWidth",
-    2200,
+    3000,
   );
   expect(await page.evaluate(() => window.captureTrack.readyState)).toBe(
     "ended",

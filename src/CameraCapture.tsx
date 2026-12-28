@@ -1,3 +1,4 @@
+import { advice, assessFrame, captureScale } from "./quality";
 import { useEffect, useRef, useState } from "react";
 
 // Keep the browser in the foreground. Leaving it for Android's camera can
@@ -9,9 +10,11 @@ export function CameraCapture({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
+  const [quality, setQuality] = useState<keyof typeof advice>();
   const [failed, setFailed] = useState(false);
   const active = useRef(false);
   useEffect(() => {
+    let timer: number | undefined;
     let closed = false;
     let stream: MediaStream | undefined;
     const stop = () => stream?.getTracks().forEach((t) => t.stop());
@@ -20,15 +23,49 @@ export function CameraCapture({
         audio: false,
         video: {
           facingMode: { ideal: "environment" },
-          width: { ideal: 2200 },
-          height: { ideal: 1650 },
+          width: { ideal: 3840 },
+          height: { ideal: 2880 },
         },
       });
       if (closed) return stop();
       const player = video.current!;
       player.srcObject = stream;
       await player.play();
-      if (!closed) setReady(true);
+      if (closed) return;
+      setReady(true);
+      const sample = document.createElement("canvas");
+      sample.width = 320;
+      sample.height = 240;
+      const ctx = sample.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      let previous: keyof typeof advice | undefined;
+      const inspect = () => {
+        if (closed || player.readyState < 2 || document.hidden || player.paused)
+          return;
+        ctx.drawImage(player, 0, 0, 320, 240);
+        const preview = ctx.getImageData(0, 0, 320, 240).data;
+        ctx.drawImage(
+          player,
+          (player.videoWidth - 320) / 2,
+          (player.videoHeight - 240) / 2,
+          320,
+          240,
+          0,
+          0,
+          320,
+          240,
+        );
+        const result = assessFrame(
+          preview,
+          320,
+          ctx.getImageData(0, 0, 320, 240).data,
+          320,
+        );
+        if (!previous || previous === result) setQuality(result);
+        previous = result;
+      };
+      inspect();
+      timer = window.setInterval(inspect, 500);
     };
     active.current = true;
     start().catch(() => {
@@ -36,6 +73,7 @@ export function CameraCapture({
       if (!closed) setFailed(true);
     });
     return () => {
+      window.clearInterval(timer);
       closed = true;
       active.current = false;
       stop();
@@ -53,10 +91,7 @@ export function CameraCapture({
         );
     };
     try {
-      const scale = Math.min(
-        1,
-        2200 / Math.max(player.videoWidth, player.videoHeight),
-      );
+      const scale = captureScale(player.videoWidth, player.videoHeight);
       canvas.width = Math.round(player.videoWidth * scale);
       canvas.height = Math.round(player.videoHeight * scale);
       canvas
@@ -64,16 +99,23 @@ export function CameraCapture({
         .drawImage(player, 0, 0, canvas.width, canvas.height);
       const stream = player.srcObject as MediaStream;
       stream.getTracks().forEach((t) => t.stop());
-      canvas.toBlob(
-        (blob) => {
-          canvas.width = 0;
-          if (!active.current) return;
-          if (!blob) return fail();
-          finish(new File([blob], "printout.jpg", { type: "image/jpeg" }));
-        },
-        "image/jpeg",
-        0.96,
-      );
+      function encode(q: number) {
+        canvas.toBlob(
+          (blob) => {
+            if (blob && blob.size > 10 * 1024 * 1024 && q > 0.7) {
+              encode(q - 0.12);
+              return;
+            }
+            canvas.width = 0;
+            if (!active.current) return;
+            if (!blob) return fail();
+            finish(new File([blob], "printout.jpg", { type: "image/jpeg" }));
+          },
+          "image/jpeg",
+          q,
+        );
+      }
+      encode(0.96);
     } catch {
       canvas.width = 0;
       fail();
@@ -95,6 +137,11 @@ export function CameraCapture({
             playsInline
             aria-label="Camera preview"
           />
+          {quality && (
+            <p role="status" className={"capture-quality " + quality}>
+              {advice[quality]}
+            </p>
+          )}
           <button
             type="button"
             className="primary"
