@@ -212,7 +212,8 @@ export function makeWeek(
       ")";
     put("B" + total, "TOTAL", "total");
     put("C" + total, "=" + sumDay("C"), "total");
-    amounts(total, sumDay("D"), "total");
+    const official = report?.use_official ? report.official : null;
+    amounts(total, official != null ? String(official) : sumDay("D"), "total");
     put("G" + total, "=" + gross + "+D" + total, "total", true);
     put("H" + total, "=G" + total + "-G" + total + "/1.1*0.1", "total", true);
     put("I" + total, "=" + admissions + "+C" + total, "total");
@@ -227,7 +228,14 @@ export function makeWeek(
     const idx = [0, 1, 2, 5, 6][i];
     const sum = (column: string) =>
       i === 3
-        ? column + "68-SUM(" + column + "64:" + column + "66)"
+        ? "SUM(" +
+          dayRows
+            .map((row) => column + (row + 3) + ":" + column + (row + 5))
+            .join(",") +
+          (overflowRow > 69
+            ? "," + column + "69:" + column + (overflowRow - 1)
+            : "") +
+          ")"
         : "SUM(" + dayRows.map((row) => column + (row + idx)).join(",") + ")";
     put("B" + (64 + i), label, "summary");
     put("C" + (64 + i), "=" + sum("C"), "summary");

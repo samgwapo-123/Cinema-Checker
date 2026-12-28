@@ -47,6 +47,12 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL("20261228010000_reviewed_gross.sql", migration),
+      "utf8",
+    ),
+  );
   const login = (id) =>
     db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
   const query = async (sql, args = []) => (await db.query(sql, args)).rows;
@@ -199,6 +205,28 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
         [false, false, true, false],
       );
       assert.equal((await query("select * from special_tickets")).length, 3);
+    },
+  );
+
+  await t.test(
+    "reviewed gross overrides ticket sales only after acknowledgement",
+    async () => {
+      const report = {
+        ...draft,
+        id: crypto.randomUUID(),
+        assignment_id: second,
+        date: "2026-12-29",
+        path: null,
+        official: 110,
+        use_official: true,
+      };
+      await assert.rejects(save(report), /discrepancy/);
+      await save({ ...report, ack: true });
+      const [row] = await query(
+        "select gross, tax, net from daily_reports where id=$1",
+        [report.id],
+      );
+      assert.deepEqual(Object.values(row).map(Number), [110, 10, 100]);
     },
   );
 

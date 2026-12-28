@@ -39,6 +39,7 @@ export interface Report extends Pricing {
   net: number;
   version: number;
   official: number | null;
+  use_official?: boolean;
   voided: boolean;
   verified: boolean;
   specials: Special[];
@@ -87,7 +88,8 @@ export function shortDate(day: string) {
 }
 export const money = (n: Decimal.Value) =>
   new D(n).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ",");
-export function split(gross: Decimal) {
+export function split(value: Decimal.Value) {
+  const gross = new D(value);
   const tax = gross.div(11);
   return { gross, tax, net: gross.minus(tax) };
 }
@@ -103,6 +105,16 @@ export function ticketCount(
   );
 }
 export function calculate(
+  row: Pricing &
+    Pick<Report, "r" | "sr" | "pwd" | "specials"> &
+    Partial<Pick<Report, "official" | "use_official">>,
+) {
+  return row.use_official && row.official != null
+    ? split(row.official)
+    : ticketFigures(row);
+}
+
+export function ticketFigures(
   row: Pricing & Pick<Report, "r" | "sr" | "pwd" | "specials">,
 ) {
   const senior = discounted(row.price, row.sr_discount);

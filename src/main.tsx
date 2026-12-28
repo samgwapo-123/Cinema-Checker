@@ -675,6 +675,7 @@ function App({ uid }: { uid: string }) {
                             pwd: reading.pwd,
                             specials: reading.specials,
                             official: reading.official,
+                            use_official: reading.official !== null,
                             screens: reading.screens,
                             date: reading.date || requested || "",
                           }

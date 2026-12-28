@@ -160,3 +160,11 @@ test("special prices never counted twice", () => {
     "128,812.30",
   );
 });
+
+test("only reviewed gross changes daily and cumulative figures", () => {
+  const row = { ...day, official: 110 };
+  assert.equal(money(calculate(row).gross), "128,809.20");
+  row.use_official = true;
+  assert.equal(money(calculate(row).tax), "10.00");
+  assert.equal(money(cumulative([row], "1", day.date).net), "100.00");
+});

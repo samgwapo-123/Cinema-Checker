@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash2, Copy } from "lucide-react";
 import {
   calculate,
+  ticketFigures,
   ticketCount,
   cinemaLabel,
   latestClosing,
@@ -142,15 +143,15 @@ export default function Entry({
   const collision = rows.find((r) => r.date === data.date && r.id !== data.id);
   const specials = data.specials;
   const figures = calculate(data);
+  const tickets = ticketFigures(data);
   const discrepancy =
-    data.official !== null && money(data.official) !== money(figures.gross);
+    data.official !== null &&
+    tickets.gross.isFinite() &&
+    money(data.official) !== money(tickets.gross);
   const admissions = ticketCount(data);
   const mismatch =
     reading?.printedAdmissions !== undefined &&
     reading.printedAdmissions !== admissions;
-  const netMismatch =
-    reading?.printedNet !== undefined &&
-    money(reading.printedNet) !== money(figures.net);
   const ready =
     Boolean(data.date) &&
     !collision &&
@@ -165,7 +166,7 @@ export default function Entry({
         s.price >= 0 &&
         typeof s.included === "boolean",
     ) &&
-    ((!discrepancy && !mismatch && !netMismatch) || ack);
+    ((!discrepancy && !mismatch) || ack);
   const row = {
     ...data,
     specials: specials.map((s) => ({ ...s, name: s.name.trim() })),
@@ -265,6 +266,26 @@ export default function Entry({
       </fieldset>
     );
   }
+  const hasPhoto = file || data.path;
+  const grossField = (
+    <label>
+      Official gross (₱, if available)
+      <input
+        type="number"
+        inputMode="decimal"
+        max="999999999.99"
+        min="0"
+        step="0.01"
+        value={data.official ?? ""}
+        onChange={(e) =>
+          change({
+            use_official: e.target.value !== "",
+            official: e.target.value === "" ? null : e.target.valueAsNumber,
+          })
+        }
+      />
+    </label>
+  );
   const latest = ready && verified ? latestClosing(m, row, rows) : undefined;
   return (
     <form
@@ -275,20 +296,20 @@ export default function Entry({
     >
       <div className="entry">
         <div className="stack">
-          {(file || data.path) && (
+          {hasPhoto && (
             <article>
               <Photo file={file} path={data.path} turns={turns} />
+              {grossField}
+              <small>
+                Check the Day Total gross against the photo. Tax and net are
+                calculated from this amount.
+              </small>
               {reading && (
                 <>
                   <aside>
                     Check the scanned figures before saving. {reading.film}
                   </aside>
-                  <p>
-                    Printed admissions {reading.printedAdmissions ?? "—"} · Net{" "}
-                    {reading.printedNet == null
-                      ? "—"
-                      : "₱" + money(reading.printedNet)}
-                  </p>
+                  <p>Printed admissions {reading.printedAdmissions ?? "—"}</p>
                   {reading.warnings.map((w, i) => (
                     <aside className="warn" key={i}>
                       {w}
@@ -353,7 +374,7 @@ export default function Entry({
                         file,
                         reading,
                         turns,
-                        ...(reading
+                        ...(file
                           ? {
                               r: data.r,
                               sr: data.sr,
@@ -361,6 +382,7 @@ export default function Entry({
                               screens: data.screens,
                               specials,
                               official: data.official,
+                              use_official: data.use_official,
                             }
                           : {}),
                       })
@@ -413,6 +435,25 @@ export default function Entry({
             <div className="spread">
               Admission price <b>₱{money(data.price)}</b>
             </div>
+            {data.use_official ? (
+              <aside className={discrepancy ? "warn" : undefined}>
+                {discrepancy
+                  ? "Using official gross. Ticket sales differ by ₱" +
+                    money(tickets.gross.minus(figures.gross).abs()) +
+                    "."
+                  : tickets.gross.isFinite()
+                    ? "Gross matches ticket sales."
+                    : "Using official gross. Complete ticket counts to check the match."}{" "}
+                Tax and net calculated from gross.
+              </aside>
+            ) : (
+              hasPhoto && (
+                <small>
+                  Ticket-based estimate. Enter the printed gross above to check
+                  it.
+                </small>
+              )
+            )}
             {(["gross", "tax", "net"] as const).map((k) => (
               <div key={k} className="spread capitalize">
                 {k}
@@ -421,22 +462,8 @@ export default function Entry({
                 </strong>
               </div>
             ))}
-            <label>
-              Official gross (₱, if available)
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={data.official ?? ""}
-                onChange={(e) =>
-                  change({
-                    official:
-                      e.target.value === "" ? null : e.target.valueAsNumber,
-                  })
-                }
-              />
-            </label>
-            {(discrepancy || mismatch || netMismatch) && (
+            {!hasPhoto && grossField}
+            {(discrepancy || mismatch) && (
               <label className="check warn">
                 <input
                   type="checkbox"
@@ -448,9 +475,9 @@ export default function Entry({
                 />
                 <span>
                   {discrepancy && "Gross differs. "}
-                  {mismatch && "Admissions differ. "}
-                  {netMismatch && "Printed net differs from the workbook. "}I
-                  checked the printout and accept the calculated figures.
+                  {mismatch && "Admissions differ. "}I checked the printout and
+                  accept the {data.use_official ? "official" : "ticket-based"}{" "}
+                  gross.
                 </span>
               </label>
             )}
