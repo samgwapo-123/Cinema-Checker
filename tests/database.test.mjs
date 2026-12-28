@@ -49,7 +49,7 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
   );
   await db.exec(
     await readFile(
-      new URL("20261228010000_reviewed_gross.sql", migration),
+      new URL("20261228043942_reviewed_gross.sql", migration),
       "utf8",
     ),
   );
