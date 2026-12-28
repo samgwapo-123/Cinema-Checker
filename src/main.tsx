@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   Clapperboard,
@@ -65,7 +72,7 @@ function App({ uid }: { uid: string }) {
   const [online, network] = useState(navigator.onLine);
   const local = !online || ledger?.local;
   const [id, select] = useState(localStorage.getItem(key));
-  const [page, show] = useState("Home");
+  const [page, setPage] = useState("Home");
   const [busy, lock] = useState(false);
   const [status, tell] = useState("");
   const [editing, edit] = useState<Movie>();
@@ -144,14 +151,80 @@ function App({ uid }: { uid: string }) {
     const timer = setTimeout(retry, ledger.issue ? 60000 : 0);
     return () => clearTimeout(timer);
   }, [online, busy, ledger, page]);
+  function canLeave() {
+    return (
+      !busy &&
+      !(
+        (page === "Verify Figures" ||
+          document.querySelector('[data-sheet-dirty="true"]')) &&
+        !confirm("Discard unsaved changes?")
+      )
+    );
+  }
+  // Store only a session marker and position in browser history. Never
+  // serialize a draft, photo or workbook into a browser history entry.
+  const [session] = useState(() => crypto.randomUUID());
+  const position = useRef(0);
+  const screens = useRef(
+    new Map<
+      number,
+      {
+        page: string;
+        movie?: string;
+        selected: string;
+        requested?: string;
+        editing?: string;
+        voids: boolean;
+      }
+    >(),
+  );
+  useLayoutEffect(() => {
+    history.replaceState({ session, index: 0 }, "");
+  }, [session]);
+  useLayoutEffect(() => {
+    screens.current.set(position.current, {
+      page,
+      movie: movie?.id,
+      selected,
+      requested,
+      editing: editing?.id,
+      voids,
+    });
+    function back(event: PopStateEvent) {
+      const target = event.state;
+      if (target?.session !== session || target.index === position.current)
+        return;
+      const screen = screens.current.get(target.index);
+      if (!screen) return;
+      if (!canLeave()) {
+        history.go(position.current - target.index);
+        return;
+      }
+      position.current = target.index;
+      const assignment = movies.find((m) => m.id === screen.movie);
+      if (assignment && assignment.id !== movie?.id) choose(assignment);
+      pick(screen.selected);
+      requestDate(screen.requested);
+      edit(movies.find((m) => m.id === screen.editing));
+      setVoids(screen.voids);
+      tell("");
+      // Forward must never reopen a discarded draft.
+      setPage(screen.page === "Verify Figures" ? "Movie" : screen.page);
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  });
+  function show(next: string, replace = false) {
+    if (next === page) return;
+    if (!replace && page !== "Verify Figures") {
+      const index = ++position.current;
+      history.pushState({ session, index }, "");
+    }
+    setPage(next);
+  }
   function navigate(next: string) {
-    if (busy) return;
-    if (
-      (page === "Verify Figures" ||
-        document.querySelector('[data-sheet-dirty="true"]')) &&
-      !confirm("Discard unsaved changes?")
-    )
-      return;
+    if (!canLeave()) return;
     requestDate(undefined);
     tell("");
     window.scrollTo(0, 0);
@@ -175,7 +248,7 @@ function App({ uid }: { uid: string }) {
       choose(m.archived ? (result.movies.find((x) => !x.archived) ?? m) : m);
       const changedStart =
         editing?.id === m.id && editing.start_date !== m.start_date;
-      show(m.archived || (m.version && !changedStart) ? "Home" : "Movie");
+      show(m.archived || (m.version && !changedStart) ? "Home" : "Movie", true);
       window.scrollTo(0, 0);
       tell(result.local ? "Movie saved on this device." : "Assignment saved.");
     });
@@ -274,12 +347,7 @@ function App({ uid }: { uid: string }) {
         {nav.some(([n]) => n === page) ? (
           <Clapperboard />
         ) : (
-          <button
-            aria-label="Back"
-            onClick={() =>
-              navigate(form || page === "Movie" ? "Home" : "Movie")
-            }
-          >
+          <button aria-label="Back" onClick={() => history.back()}>
             <ArrowLeft />
           </button>
         )}

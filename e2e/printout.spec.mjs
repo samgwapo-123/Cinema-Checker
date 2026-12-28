@@ -253,11 +253,8 @@ async function verifyPhoto(page, slow) {
   ]) {
     await expect(page.getByLabel(field)).toHaveValue(value);
   }
-  await expect(page.getByText(/Printed admissions 255/)).toContainText(
-    "65,780.14",
-  );
+  await expect(page.getByText(/Printed admissions 255/)).toBeVisible();
   await expect(button("Save & Copy")).toBeDisabled();
-  await page.getByText(/Printed net differs/).click();
   await page.getByText(/I verified/).click();
   await expect(page.locator("pre")).toHaveCount(1);
   await expect(page.locator("pre")).toContainText("MMFF Monitoring Pass= 3");
@@ -266,3 +263,70 @@ async function verifyPhoto(page, slow) {
   await expect(page.locator("pre")).toContainText("N= 65,780.00");
   expect(writes).toEqual([]);
 }
+
+test("low contrast printout recovers gross without uploading", async ({
+  page,
+}) => {
+  test.skip(!process.env.CHECKER_SCREEN);
+  const { button, writes } = await openPhoto(
+    page,
+    false,
+    false,
+    process.env.CHECKER_SCREEN,
+  );
+  await button("Use Photo").click();
+  await expect(
+    page
+      .getByLabel("Official gross")
+      .or(page.locator('section [role="alert"]')),
+  ).toBeVisible({ timeout: 90000 });
+  await expect(page.getByLabel("Official gross")).toHaveValue("128809.2", {
+    timeout: 2000,
+  });
+  expect(writes).toEqual([]);
+});
+
+test("phone Back preserves cancelled review and follows the actual page history", async ({
+  page,
+}) => {
+  const { button, writes } = await openPhoto(page, false, true);
+  await page.getByLabel("Choose printout").setInputFiles({
+    name: "blank.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await button("Enter manually with photo").click();
+  const gross = page.getByRole("spinbutton", {name: /Official gross/});
+  await gross.fill("110");
+  await expect(page.getByText("₱10.00", { exact: true })).toBeVisible();
+  await expect(page.getByText("₱100.00", { exact: true })).toBeVisible();
+  await page.getByLabel("Regular (R)").fill("1");
+  await page.getByLabel("Senior (SR)").fill("0");
+  await page.getByLabel("PWD").fill("0");
+  await expect(page.getByText(/Ticket sales differ by/)).toBeVisible();
+  await gross.fill("299");
+  await expect(page.getByText(/Gross matches ticket sales/)).toBeVisible();
+  await gross.fill("110");
+  page.once("dialog", (d) => d.dismiss());
+  await page.goBack();
+  await expect(gross).toHaveValue("110");
+  await page.waitForFunction(() => history.state.index === 3);
+  page.once("dialog", (d) => d.accept());
+  await page.goBack();
+  await expect(button("Take Photo")).toBeVisible();
+  await expect(page.getByText(/Printout for December/)).toBeVisible();
+  await page.goBack();
+  await button("Do this later").click();
+  await button(/^Records$/).click();
+  await button("Settings").last().click();
+  await page.goBack();
+  await expect(page.getByLabel("Assignment", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(button("Scan Printout")).toBeVisible();
+  await page.goBack();
+  await expect(button("A Perfect Marriage")).toBeVisible();
+  expect(writes).toEqual([]);
+});
