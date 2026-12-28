@@ -147,3 +147,15 @@ test("all seven days count three extra rows and preserve free and paid tickets",
   assert.throws(() => readSpecials([[10, "Guest", -1]]));
   assert.throws(() => readSpecials([[10, "Guest", 1, "unknown"]]));
 });
+
+test("weekly totals use the reviewed gross without changing ticket rows", () => {
+  const { cells } = makeWeek(
+    movie,
+    [{ ...record, use_official: true, official: 110 }],
+    record.date,
+  );
+  assert.equal(cells.D11.formula, "110");
+  assert.equal(cells.D5.formula, "C1*C5");
+  assert.equal(cells.F11.formula, "D11-E11");
+  assert.equal(cells.G11.formula, "0+D11");
+});

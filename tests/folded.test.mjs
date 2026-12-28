@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { foldedReading } from "../src/folded.ts";
+import { blurryTotal, foldedReading } from "../src/folded.ts";
 
 test("recognize mixed and regular-only screenings even with damaged times and codes", () => {
   const pricing = { price: 100, sr_discount: 20, pwd_discount: 20 };
@@ -56,4 +56,20 @@ test("folded ticket columns require a complete standard group and independent to
   }
   bands[4][0].gross = "53000";
   assert.equal(read(), null);
+});
+
+test("a damaged footer only suggests a unique gross supported by multiple readings", () => {
+  const pricing = { price: 299, sr_discount: 20, pwd_discount: 20 };
+  const footer = "Day Tot ?? 128 439 20";
+  const read = { count: "441", gross: "12849920" };
+  const bands = [[read, read], []];
+  const draft = blurryTotal(footer, bands, pricing);
+  assert.equal(draft.official, 128809.2);
+  assert.ok(Number.isNaN(draft.r));
+  assert.equal(blurryTotal(footer, [[read], []], pricing), null);
+  assert.equal(blurryTotal("Guest Pass\n" + footer, bands, pricing), null);
+  assert.equal(
+    blurryTotal(footer, bands, { ...pricing, pwd_discount: 15 }),
+    null,
+  );
 });

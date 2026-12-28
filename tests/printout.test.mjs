@@ -21,7 +21,7 @@ test('aggregate by category and price, ignore unrelated text and repeated totals
  assert.deepEqual(d.specials.map(x=>[x.name,x.qty,x.price]),[['Guest Pass',4,0],['Guest Pass',2,10]])
  assert.equal(ticketCount(d),16)
  assert.equal(money(calculate({...price,...d}).gross),'2,370.00')
- assert.equal(d.printedNet,2154.55)
+ assert.equal(d.official,2370)
 })
 test('only correct an ambiguous count if the row and both day totals agree',()=>{
  const misread=sample.replace('3 750.00','2 750.00')
@@ -30,3 +30,17 @@ test('only correct an ambiguous count if the row and both day totals agree',()=>
  assert.equal(parseReport(sample+'\n'+sample,price),null)
  assert.equal(parseReport('No ticket table',price),null)
 })
+
+test('a readable day gross needs neither tax nor net nor a complete ticket table',()=>{
+ const d=parseReport('Day Total 441 128,809.20 ?? faded',price)
+ assert.equal(d.official,128809.2)
+ assert.ok(Number.isNaN(d.r))
+ assert.ok(d.warnings.length)
+ assert.equal(parseReport('Day Total 441 128,809.20\nDay Total 9 120.00',price),null)
+})
+
+test("a missing admissions column leaves the count unknown",()=>{
+ const d=parseReport("Day Total 128,809.20",price);
+ assert.equal(d.official,128809.2);
+ assert.equal(d.printedAdmissions,undefined);
+});

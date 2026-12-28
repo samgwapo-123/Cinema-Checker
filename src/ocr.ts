@@ -2,7 +2,7 @@ import { parseReport } from "./printout.ts";
 import { ticketCount, type Pricing } from "./domain.ts";
 import { tableImage } from "./reportImage.ts";
 import { numericBands } from "./numericBands.ts";
-import { foldedReading } from "./folded.ts";
+import { blurryTotal, foldedReading } from "./folded.ts";
 export const acceptedImages = ["image/jpeg", "image/png", "image/webp"];
 
 export function imageError(file: Pick<File, "type" | "size">) {
@@ -94,15 +94,11 @@ export async function readPrintout(
         reading.warnings.length
       ) {
         const header = /\bFrom\b.*\bUntil\b/i.test(data.text);
+        let estimate;
         for (const wide of [header, !header]) {
-          const recovered = foldedReading(
-            data.text,
-            numericBands(canvas, wide),
-            pricing,
-          );
+          const bands = numericBands(canvas, wide);
+          const recovered = foldedReading(data.text, bands, pricing);
           if (recovered) {
-            if (reading?.printedNet !== undefined)
-              recovered.printedNet = reading.printedNet;
             if (reading?.film) recovered.film = reading.film;
             if (reading)
               recovered.warnings.push(
@@ -110,7 +106,17 @@ export async function readPrintout(
               );
             return recovered;
           }
+          if (!reading?.specials.length && reading?.official == null)
+            estimate ??= blurryTotal(data.text, bands, pricing);
         }
+        if (estimate)
+          return reading
+            ? {
+                ...reading,
+                official: estimate.official,
+                warnings: [...estimate.warnings, ...reading.warnings],
+              }
+            : estimate;
       }
       return reading;
     } finally {

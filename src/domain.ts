@@ -206,3 +206,41 @@ export function closing(movie: Movie, row: Report, rows: Report[]) {
     "by: " + movie.checker,
   ].join("\n");
 }
+
+// Bound the search on mobile. Only standard tickets with one common
+// discounted price have a single unknown (the number sold at a discount).
+export function closestStandardGross(
+  pricing: Pricing,
+  admissions: number,
+  guesses: string[],
+) {
+  if (
+    pricing.sr_discount !== pricing.pwd_discount ||
+    admissions < 1 ||
+    admissions > 5000 ||
+    !Number.isInteger(admissions) ||
+    guesses.length < 2
+  )
+    return;
+  const regular = new D(pricing.price).mul(100);
+  const saving = regular.minus(
+    discounted(pricing.price, pricing.sr_discount).mul(100),
+  );
+  const full = regular.mul(admissions);
+  const matches = new Set<number>();
+  for (let n = 0; n <= admissions; n++) {
+    const cents = full.minus(saving.mul(n)).toFixed(0);
+    if (
+      guesses.every(
+        (g) =>
+          g.length === cents.length &&
+          g.length >= 6 &&
+          Math.abs(Number(g) - Number(cents)) <= Number(cents) * 0.01 &&
+          [...g].filter((digit, i) => digit !== cents[i]).length <= 2,
+      )
+    )
+      matches.add(Number(cents) / 100);
+    if (matches.size > 1) return;
+  }
+  return matches.values().next().value;
+}

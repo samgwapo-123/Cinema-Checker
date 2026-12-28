@@ -1,4 +1,10 @@
-import { calculate, discounted, ticketCount, type Pricing } from "./domain.ts";
+import {
+  closestStandardGross,
+  calculate,
+  discounted,
+  ticketCount,
+  type Pricing,
+} from "./domain.ts";
 import { category, type Reading } from "./printout.ts";
 
 type Cell = { count: string; gross: string };
@@ -125,7 +131,51 @@ export function foldedReading(
     official: Number(gross) / 100,
     printedAdmissions: count,
     warnings: [
-      "Some text was unclear. Counts were checked against each screening and the day totals. Verify the date and all figures, including net.",
+      "Some text was unclear. Counts were checked against each screening and the day totals. Verify the date and all figures, including gross.",
+    ],
+  };
+}
+
+// When whole-line OCR loses the footer label, require an independent
+// numeric pass and a unique price-compatible gross before suggesting it.
+export function blurryTotal(
+  text: string,
+  bands: Cell[][],
+  pricing: Pricing,
+): Reading | null {
+  const lines = text.split("\n").filter((l) => /\b[DB]ay\s+Tot/i.test(l));
+  if (
+    lines.length !== 1 ||
+    /\bpass\b/i.test(text) ||
+    (text.match(/^\s*\d{2}\/\d{2}\/\d{4}\s*$/gm)?.length ?? 0) > 1
+  )
+    return null;
+  const footer = lines[0].match(
+    /\bTot[a-z]*\s+\S+\s+((?:\d{1,3}[., ]\d{3}|\d+)[., ]\d{2})\b/i,
+  );
+  if (!footer) return null;
+  const guess = footer[1].replace(/\D/g, "");
+  const reads = bands.at(-2) ?? [];
+  const candidates = new Set<number>();
+  for (const { count, gross } of reads) {
+    if (reads.filter((r) => r.gross === gross).length < 2) continue;
+    const candidate = closestStandardGross(pricing, Number(count), [
+      guess,
+      gross,
+    ]);
+    if (candidate !== undefined) candidates.add(candidate);
+  }
+  if (candidates.size !== 1) return null;
+  return {
+    date: reportDate(text) ?? "",
+    screens: NaN,
+    r: NaN,
+    sr: NaN,
+    pwd: NaN,
+    specials: [],
+    official: [...candidates][0],
+    warnings: [
+      "Estimated gross from faint digits and standard ticket prices. Verify the gross and fill in missing counts.",
     ],
   };
 }

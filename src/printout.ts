@@ -15,7 +15,6 @@ export type Reading = {
   specials: Special[];
   official: number | null;
   printedAdmissions?: number;
-  printedNet?: number;
   warnings: string[];
   film?: string;
 };
@@ -65,18 +64,15 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
   const totals = lines.filter((l) => /\bDay Total\b/i.test(l));
   if (dates.length > 1 || totals.length > 1) return null;
   const date = dates[0];
+  // Only the first amount belongs to gross. Never require tax or net.
   const day = totals[0]?.match(
-    new RegExp(
-      "Day Total\\s+(\\d+)\\s+(" +
-        cash +
-        ")\\s+(" +
-        cash +
-        ")\\s+(" +
-        cash +
-        ")",
-      "i",
-    ),
+    /^.*?\bDay Total\s+(\d+)\s+((?:\d{1,3}(?:[, ]\d{3})+|\d+)[.,]\d{2}|\d{3,})(?=\s|$)/i,
   );
+  const grossOnly =
+    !day &&
+    totals[0]?.match(
+      /\bDay Total\s+(?:[?—-]+\s+)?((?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?=\s|$)/i,
+    );
   const rows: Detail[] = [],
     warnings: string[] = [],
     times = new Set<string>();
@@ -91,7 +87,7 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
     if (item) rows.push(item);
     else missing = true;
   }
-  if (!rows.length || (!date && !day)) return null;
+  if (!day && !grossOnly && (!rows.length || !date)) return null;
   const result: Reading = {
     date: date ? [date[3], date[2], date[1]].join("-") : "",
     screens: times.size || NaN,
@@ -99,9 +95,8 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
     sr: 0,
     pwd: 0,
     specials: [],
-    official: day ? amount(day[2]) : null,
+    official: day ? amount(day[2]) : grossOnly ? amount(grossOnly[1]) : null,
     printedAdmissions: day ? Number(day[1]) : undefined,
-    printedNet: day ? amount(day[4]) : undefined,
     warnings,
     film: lines
       .find((l) => /\bAC Cinema\s+\d/i.test(l))
@@ -162,7 +157,7 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
       );
   }
   // Only propose a correction if line sales, day admissions AND day gross agree.
-  if (day) {
+  if (day && rows.length) {
     const difference = Number(day[1]) - rows.reduce((n, row) => n + row.qty, 0);
     if (difference) {
       const candidates = rows.filter((row) => {

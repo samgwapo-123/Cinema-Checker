@@ -279,7 +279,7 @@ export default function Entry({
         value={data.official ?? ""}
         onChange={(e) =>
           change({
-            use_official: e.target.value !== "",
+            use_official: Boolean(hasPhoto) && e.target.value !== "",
             official: e.target.value === "" ? null : e.target.valueAsNumber,
           })
         }
