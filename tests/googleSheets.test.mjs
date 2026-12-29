@@ -152,7 +152,7 @@ test("legacy tables stay below inserted weeks and new movies get formatted tabs"
             valueRanges: [
               {
                 dataFilters: [{ gridRange: { sheetId: 1 } }],
-                valueRange: { values: [header] },
+                valueRange: { values: [header, [movie.start_date, 4, 2, 1]] },
               },
             ],
           }
@@ -171,5 +171,14 @@ test("legacy tables stay below inserted weeks and new movies get formatted tabs"
     "Same A (2)",
   );
   assert.ok(ops.find((r) => r.insertDimension));
+  const written = ops.find((r) => r.updateCells).updateCells.rows;
+  assert.equal(lines(written)[0][0], "TOP GROSS");
+  const hidden = ops.find(
+    (r) =>
+      r.updateDimensionProperties?.range.dimension === "ROWS" &&
+      r.updateDimensionProperties.properties.hiddenByUser,
+  ).updateDimensionProperties;
+  assert.equal(hidden.range.startIndex, written.length);
+  assert.equal(hidden.range.endIndex, written.length + 2);
   assert.equal(ops.filter((r) => r.updateCells).length, 2);
 });

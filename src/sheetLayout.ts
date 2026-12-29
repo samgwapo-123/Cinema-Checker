@@ -281,7 +281,7 @@ export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
           carry.push({ from, to, shift });
       });
   }
-  if (lines.length && !templateWeek(lines, 0) && lines.length >= 69)
+  if (lines.length && !templateWeek(lines, 0))
     archive.push({ start: 0, end: lines.length });
   return { rowData, carry, heights, archive };
 }
