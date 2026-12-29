@@ -1,3 +1,10 @@
+import {
+  layout,
+  weeklyDay,
+  isWeek,
+  widths,
+  writeLayout,
+} from "./sheetLayout.ts";
 import type { Movie, Report } from "./domain.ts";
 import { readCounts, readSpecials } from "./workbook.ts";
 
@@ -64,30 +71,9 @@ const heading = [
   "Report ID",
   "Version",
 ];
-export function reportLine(r: Report): Value[] {
-  return [
-    r.date,
-    r.r,
-    r.sr,
-    r.pwd,
-    r.screens,
-    r.admissions,
-    r.gross,
-    r.tax,
-    r.net,
-    r.voided ? "Void" : "Saved",
-    r.id,
-    r.version,
-    ...r.specials.flatMap((s) => [
-      s.price,
-      s.name,
-      s.qty,
-      s.included ? "Yes" : "No",
-    ]),
-  ];
-}
 export function readDay(lines: Value[][], date: string, rows: Report[]) {
   if (!date) throw Error("Choose the report date.");
+  if (isWeek(lines, 0)) return weeklyDay(lines, date, rows);
   const existing = rows.find((r) => r.date === date);
   if (existing?.voided)
     throw Error("Restore the voided record in Records first.");
@@ -121,25 +107,6 @@ export function readDay(lines: Value[][], date: string, rows: Report[]) {
     specials: readSpecials(extras),
   };
 }
-function row(line: Value[], header = false) {
-  return {
-    values: line.map((v) => ({
-      userEnteredValue:
-        typeof v === "number" ? { numberValue: v } : { stringValue: v },
-      ...(header
-        ? {
-            userEnteredFormat: {
-              backgroundColor: { red: 0.07, green: 0.32, blue: 0.23 },
-              textFormat: {
-                bold: true,
-                foregroundColor: { red: 1, green: 1, blue: 1 },
-              },
-            },
-          }
-        : {}),
-    })),
-  };
-}
 export function newTabs(
   movies: Movie[],
   rows: Report[],
@@ -162,39 +129,36 @@ export function newTabs(
       title = base + " (" + i + ")";
     used.add(title.toLowerCase());
     const reports = rows.filter((r) => r.assignment_id === m.id);
-    const groups = reports.reduce((n, r) => Math.max(n, r.specials.length), 3);
-    const headers = [
-      ...heading,
-      ...Array.from({ length: groups }, (_, i) =>
-        ["Price", "Ticket", "Qty", "Already paid"].map(
-          (h) => h + " " + (i + 1),
-        ),
-      ).flat(),
-    ];
+    const { rowData } = layout(m, reports);
     return {
       properties: {
         sheetId,
         title,
         gridProperties: {
-          frozenRowCount: 1,
-          frozenColumnCount: 1,
-          columnCount: Math.max(52, headers.length),
-          rowCount: Math.max(1000, reports.length + 100),
+          columnCount: 26,
+          rowCount: Math.max(1000, rowData.length + 100),
         },
       },
       data: [
         {
-          rowData: [
-            row(headers, true),
-            ...reports.map((r) => row(reportLine(r))),
-          ],
-          columnMetadata: headers.map((_, i) => ({
-            pixelSize: i === 0 ? 170 : 120,
+          rowData,
+          columnMetadata: widths.map((pixelSize, i) => ({
+            pixelSize,
+            hiddenByUser: i >= 8,
           })),
         },
       ],
     };
   });
+}
+function dimensions(sheetId: number) {
+  return widths.map((pixelSize, i) => ({
+    updateDimensionProperties: {
+      range: { sheetId, dimension: "COLUMNS", startIndex: i, endIndex: i + 1 },
+      properties: { pixelSize, hiddenByUser: i >= 8 },
+      fields: "pixelSize,hiddenByUser",
+    },
+  }));
 }
 export function sheetsApi(token: string) {
   async function call(path: string, body?: unknown) {
@@ -231,7 +195,10 @@ export function sheetsApi(token: string) {
       for (const filter of item.dataFilters)
         values.set(filter.gridRange.sheetId ?? 0, item.valueRange.values ?? []);
     for (const id of ids)
-      if (!heading.every((h, i) => values.get(id)?.[0]?.[i] === h))
+      if (
+        !isWeek(values.get(id) ?? [], 0) &&
+        !heading.every((h, i) => values.get(id)?.[0]?.[i] === h)
+      )
         throw Error(
           "Restore the original Google Sheets header before syncing.",
         );
@@ -266,22 +233,29 @@ export function sheetsApi(token: string) {
         : new Map<number, Value[][]>();
       const requests: unknown[] = [];
       for (const sheetId of ids) {
-        const known = new Set(
-          data.get(sheetId)!.map((line) => line[10] + ":" + line[11]),
+        const lines = data.get(sheetId)!;
+        const movie = movies.find((m) => tabs[m.id] === sheetId)!;
+        const block = layout(
+          movie,
+          rows.filter((r) => r.assignment_id === movie.id),
+          lines,
         );
-        const additions = rows.filter(
-          (r) =>
-            tabs[r.assignment_id] === sheetId &&
-            !known.has(r.id + ":" + r.version),
-        );
-        if (additions.length)
-          requests.push({
-            appendCells: {
-              sheetId,
-              rows: additions.map((r) => row(reportLine(r))),
-              fields: "userEnteredValue",
+        if (!isWeek(lines, 0)) {
+          requests.push(
+            {
+              updateSheetProperties: {
+                properties: {
+                  sheetId,
+                  gridProperties: { frozenRowCount: 0, frozenColumnCount: 0 },
+                },
+                fields:
+                  "gridProperties.frozenRowCount,gridProperties.frozenColumnCount",
+              },
             },
-          });
+            ...dimensions(sheetId),
+          );
+        }
+        requests.push(...writeLayout(sheetId, block, true));
       }
       if (missing.length) {
         const info = await call("/" + book + "?fields=sheets.properties.title");
@@ -293,25 +267,12 @@ export function sheetsApi(token: string) {
         for (const sheet of newTabs(missing, rows, used, tabs)) {
           requests.push(
             { addSheet: { properties: sheet.properties } },
-            {
-              updateCells: {
-                start: { sheetId: sheet.properties.sheetId },
-                rows: sheet.data[0].rowData,
-                fields: "userEnteredValue,userEnteredFormat",
-              },
-            },
-            {
-              updateDimensionProperties: {
-                range: {
-                  sheetId: sheet.properties.sheetId,
-                  dimension: "COLUMNS",
-                  startIndex: 0,
-                  endIndex: 1,
-                },
-                properties: { pixelSize: 170 },
-                fields: "pixelSize",
-              },
-            },
+            ...writeLayout(
+              sheet.properties.sheetId,
+              { rowData: sheet.data[0].rowData, carry: [] },
+              false,
+            ),
+            ...dimensions(sheet.properties.sheetId),
           );
         }
       }

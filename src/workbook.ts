@@ -88,6 +88,7 @@ export function makeWeek(
   reports: Report[],
   date: string,
   imported?: Inputs,
+  anchor?: string,
 ) {
   const active = reports.filter(
     (r) => r.assignment_id === movie.id && r.verified && !r.voided,
@@ -98,7 +99,7 @@ export function makeWeek(
     : date < movie.start_date
       ? date
       : movie.start_date;
-  const { day, dates, firstDay } = weekOf(start, date);
+  const { day, dates, firstDay } = weekOf(anchor ?? start, date);
   const cells: Grid = {};
   function put(
     ref: string,

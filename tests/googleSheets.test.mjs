@@ -4,7 +4,6 @@ import {
   linkTab,
   tabUrl,
   newTabs,
-  reportLine,
   readDay,
   sheetsApi,
 } from "../src/googleSheets.ts";
@@ -21,48 +20,88 @@ test("accept only Google tab links and isolate assignments in a single book", ()
   ])
     assert.throws(() => linkTab(first, "two", text));
 });
+import { layout, writeLayout } from "../src/sheetLayout.ts";
+const movie = {
+  id: "one",
+  title: "Same/A",
+  start_date: "2026-12-25",
+  price: 299,
+  sr_discount: 20,
+  pwd_discount: 20,
+  version: 1,
+};
 const report = {
+  ...movie,
   id: "saved",
   assignment_id: "one",
   version: 2,
-  date: "2026-12-25",
+  date: movie.start_date,
   r: 1,
   sr: 0,
   pwd: 2,
   screens: 1,
-  admissions: 3,
-  gross: 800,
-  tax: 72.73,
-  net: 727.27,
+  verified: true,
   specials: [{ name: "Pass", qty: 2, price: 0, included: false }],
 };
-test("duplicate titles have distinct tabs and report edits preserve version", () => {
+const lines = (data) =>
+  data.map((row) =>
+    row.values.map(
+      ({ userEnteredValue: v }) =>
+        v?.stringValue ?? v?.numberValue ?? v?.formulaValue ?? "",
+    ),
+  );
+test("editable TOP GROSS week matches the reference and retains review versions", () => {
   const tabs = {};
   const sheets = newTabs(
-    [
-      { title: "Same/A", id: "one" },
-      { title: "Same:A", id: "two" },
-    ],
+    [movie, { ...movie, id: "two", title: "Same:A" }],
     [report],
     new Set(),
     tabs,
   );
   assert.notEqual(tabs.one, tabs.two);
   assert.equal(sheets[1].properties.title, "Same A (2)");
-  assert.equal(sheets[1].data[0].rowData.length, 1);
-  const line = reportLine(report);
-  line[1] = 4;
-  assert.deepEqual(readDay([[], line], report.date, [report]), {
-    ...report,
-    r: 4,
-  });
-  assert.throws(() =>
-    readDay([[], line], report.date, [{ ...report, version: 3 }]),
+  const data = sheets[0].data[0].rowData;
+  const values = lines(data);
+  assert.equal(values[0][0], "TOP GROSS");
+  assert.equal(values[7][0], "1ST DAY");
+  assert.equal(values[55][0], "7th DAY");
+  assert.equal(values[4][3], "=C1*C5");
+  assert.match(values[10][2], /SUMIF\(G8:G10/);
+  assert.equal(values[68][1], "TOTAL");
+  assert.equal(values[68][3], "=SUM(D11,D19,D27,D35,D43,D51,D59)");
+  assert.ok(data[62].values[5].userEnteredFormat.backgroundColor);
+  assert.equal(
+    data[7].values[0].userEnteredFormat.textFormat.foregroundColor.red,
+    1,
   );
-  line[1] = "=12";
-  assert.throws(() => readDay([[], line], report.date, [report]));
+  assert.equal(sheets[0].protectedRanges, undefined);
+  values[4][2] = 4;
+  assert.deepEqual(readDay(values, report.date, [report]), { ...report, r: 4 });
+  assert.throws(() =>
+    readDay(values, report.date, [{ ...report, version: 3 }]),
+  );
+  values[4][2] = "=12";
+  assert.throws(() => readDay(values, report.date, [report]));
+  assert.equal(layout(movie, [report], values).rowData.length, 0);
 });
-test("sync skips editable revisions already present and appends new movies", async (t) => {
+test("later weeks keep local references, overflow tickets and unchanged drafts", () => {
+  const next = {
+    ...report,
+    id: "later",
+    date: "2027-01-01",
+    specials: Array(4).fill(report.specials[0]),
+  };
+  const original = lines(layout(movie, [report, next]).rowData);
+  const start = original.findIndex((l, i) => i > 0 && l[0] === "TOP GROSS");
+  assert.equal(original[start + 4][3], "=C" + (start + 1) + "*C" + (start + 5));
+  assert.equal(readDay(original, next.date, [report, next]).specials.length, 4);
+  const block = layout(movie, [{ ...report, version: 3 }, next], original);
+  assert.equal(block.carry.length, 6);
+  const ops = writeLayout(12, block, true);
+  assert.equal(ops[0].insertDimension.range.startIndex, 0);
+  assert.ok(ops[2].copyPaste);
+});
+test("legacy tables stay below inserted weeks and new movies get formatted tabs", async (t) => {
   const calls = [];
   const links = {
     managed: true,
@@ -70,12 +109,20 @@ test("sync skips editable revisions already present and appends new movies", asy
     tabs: { one: 1 },
     version: 1,
   };
-  const header = newTabs(
-    [{ title: "Film", id: "one" }],
-    [],
-    new Set(),
-    {},
-  )[0].data[0].rowData[0].values.map((v) => v.userEnteredValue.stringValue);
+  const header = [
+    "Date (YYYY-MM-DD)",
+    "Regular",
+    "Senior",
+    "PWD",
+    "Screens",
+    "Saved TA",
+    "Saved gross",
+    "Saved tax",
+    "Saved net",
+    "Status",
+    "Report ID",
+    "Version",
+  ];
   t.mock.method(globalThis, "fetch", async (url, opt) => {
     calls.push([url, JSON.parse(opt.body ?? "{}")]);
     return Response.json(
@@ -84,22 +131,24 @@ test("sync skips editable revisions already present and appends new movies", asy
             valueRanges: [
               {
                 dataFilters: [{ gridRange: { sheetId: 1 } }],
-                valueRange: { values: [header, reportLine(report)] },
+                valueRange: { values: [header] },
               },
             ],
           }
-        : { sheets: [{ properties: { title: "Film" } }] },
+        : { sheets: [{ properties: { title: "Same A" } }] },
     );
   });
   const next = await sheetsApi("mock").sync(
     links,
-    [{ id: "one" }, { id: "two", title: "Film" }],
+    [movie, { ...movie, id: "two" }],
     [report],
   );
   assert.equal(next.version, 2);
+  const ops = calls.at(-1)[1].requests;
   assert.equal(
-    calls.at(-1)[1].requests[0].addSheet.properties.title,
-    "Film (2)",
+    ops.find((r) => r.addSheet).addSheet.properties.title,
+    "Same A (2)",
   );
-  assert.ok(!calls.at(-1)[1].requests.some((r) => r.appendCells));
+  assert.ok(ops.find((r) => r.insertDimension));
+  assert.equal(ops.filter((r) => r.updateCells).length, 2);
 });
