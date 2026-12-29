@@ -15,6 +15,9 @@ const files = (await readdir("dist", { recursive: true, withFileTypes: true }))
       /^\/(assets|ocr)\//.test(p) ||
       [
         "/index.html",
+        "/privacy.html",
+        "/terms.html",
+        "/information.css",
         "/manifest.webmanifest",
         "/icon192.png",
         "/icon512.png",
@@ -36,7 +39,7 @@ await writeFile(
     JSON.stringify("cinema-static-" + hash.digest("hex").slice(0, 20)) +
     ";\nconst files=" +
     // Cloudflare redirects /index.html. Cache the final URL for navigations.
-    JSON.stringify(files.map((path) => path === "/index.html" ? "/" : path)) +
+    JSON.stringify(files.map((path) => path === "/index.html" ? "/" : path.replace(/^\/(terms|privacy)\.html$/, "/$1"))) +
     ";\n" +
     source,
 );

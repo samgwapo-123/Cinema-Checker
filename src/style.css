@@ -431,6 +431,31 @@ summary {
 .login p {
   margin-bottom: 38px;
 }
+.login p.intro {
+  margin: 0 0 22px;
+  color: #e4efe9;
+  font-size: 16px;
+}
+.public-info {
+  margin-top: 22px;
+  border-top: 1px solid #ffffff38;
+  padding-top: 16px;
+  font-size: 14px;
+  color: #deebe5;
+}
+.public-info p {
+  margin-bottom: 10px;
+}
+.public-info a,
+.shell a[href="/privacy"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.public-info a {
+  display: inline-block;
+  padding: 8px 4px;
+  color: white;
+}
 .login article {
   color: var(--green);
 }

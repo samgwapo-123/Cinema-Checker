@@ -230,9 +230,13 @@ export function GoogleTools({
       {local && <p>Reconnect and sync your records to use Google Sheets.</p>}
       {!links && s.client && (
         <p>
-          Create one spreadsheet in your Google Drive with a tab for each movie.
-          Saved report revisions will be appended while connected. Photos stay
-          private.
+          Google access is optional. Cinema Checker creates and updates a
+          workbook in your Drive, reads movie tabs for sync and review, and
+          stores their links with your account. Printout photos stay out of
+          Sheets.{" "}
+          <a href="/privacy" target="_blank" rel="noreferrer">
+            Privacy Policy
+          </a>
         </p>
       )}
       {s.client && (!links || links.managed) && (

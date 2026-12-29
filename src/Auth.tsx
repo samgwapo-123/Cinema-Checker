@@ -123,6 +123,12 @@ export default function Auth({
         {bannerUI}
         <Clapperboard size={44} className="mx-auto" />
         <h1>Cinema Checker</h1>
+        {screen === "login" && !backup && (
+          <p className="intro">
+            Scan a cinema printout or enter ticket sales. Check daily totals and
+            prepare a closing report for each movie.
+          </p>
+        )}
         {!configured ? (
           <article>
             Connect Supabase using .env.local, then restart Vite.
@@ -269,6 +275,17 @@ export default function Auth({
               </>
             )}
           </form>
+        )}
+        {!backup && (screen === "login" || screen === "register") && (
+          <footer className="public-info">
+            <p>
+              Optional Google Sheets sync creates an editable workbook in your
+              Google Drive with a tab for each movie. Review changes here before
+              saving.
+            </p>
+            <a href="/privacy">Privacy Policy</a> ·{" "}
+            <a href="/terms">Terms of Service</a>
+          </footer>
         )}
       </section>
     </main>
