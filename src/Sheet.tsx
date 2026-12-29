@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Maximize2, Minimize2, Pencil } from "lucide-react";
 import {
   createUniver,
   LocaleType,
@@ -145,22 +146,149 @@ function mount(
     },
     undo: () => book.undo(),
     redo: () => book.redo(),
-    async read() {
+    async values() {
       await book.endEditingAsync(true);
       if (hasFormula()) throw Error("Use ticket counts instead of formulas.");
       return {
-        ...readCounts(range.getValues().flat()),
-        specials: readSpecials(
-          extras
-            .getValues()
-            .map((cells, i) => [
-              ...cells,
-              grid["D" + (row + 3 + i)].formula === "0" ? "Yes" : undefined,
-            ]),
-        ),
+        counts: range.getValues().flat(),
+        extras: extras
+          .getValues()
+          .map((cells, i) => [
+            ...cells,
+            grid["D" + (row + 3 + i)].formula === "0" ? "Yes" : undefined,
+          ]),
       };
     },
   };
+}
+
+type DayValues = Awaited<ReturnType<ReturnType<typeof mount>["values"]>>;
+
+function DayEditor({
+  values,
+  date,
+  apply,
+  cancel,
+}: {
+  values: DayValues;
+  date: string;
+  apply: (inputs: Inputs) => void;
+  cancel: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [length, setLength] = useState(values.extras.length);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  return (
+    <dialog
+      className="report-reminder day-editor"
+      ref={dialog}
+      aria-labelledby="editor-title"
+      onCancel={cancel}
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const number = (key: string) =>
+            data.get(key) === "" ? null : Number(data.get(key));
+          try {
+            const counts = readCounts(["r", "sr", "pwd"].map(number));
+            const specials = readSpecials(
+              Array.from({ length }, (_, i) => [
+                number("price" + i),
+                data.get("name" + i),
+                number("qty" + i),
+                data.has("included" + i) ? "Yes" : "No",
+              ]),
+            );
+            apply({ ...counts, specials });
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
+        }}
+      >
+        <h2 id="editor-title">Edit day · {date}</h2>
+        <div className="editor-fields">
+          {["Regular", "Senior", "PWD"].map((name, i) => (
+            <label key={name}>
+              {name}
+              <input
+                name={["r", "sr", "pwd"][i]}
+                type="number"
+                inputMode="numeric"
+                min="0"
+                required
+                defaultValue={String(values.counts[i] ?? "")}
+              />
+            </label>
+          ))}
+        </div>
+        <p>
+          Enter 0 for no sales. Free tickets stay on the sheet and are excluded
+          from TA.
+        </p>
+        {Array.from({ length }, (_, i) => {
+          const [unit, label, qty, covered] = values.extras[i] ?? [];
+          return (
+            <fieldset key={i}>
+              <legend>Special ticket {i + 1}</legend>
+              <div className="editor-fields">
+                <label>
+                  Price (₱)
+                  <input
+                    name={"price" + i}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="Free"
+                    defaultValue={String(unit ?? "")}
+                  />
+                </label>
+                <label>
+                  Category
+                  <input name={"name" + i} defaultValue={String(label ?? "")} />
+                </label>
+                <label>
+                  Qty
+                  <input
+                    name={"qty" + i}
+                    type="number"
+                    min="1"
+                    inputMode="numeric"
+                    defaultValue={String(qty ?? "")}
+                  />
+                </label>
+              </div>
+              <label>
+                <input
+                  type="checkbox"
+                  name={"included" + i}
+                  defaultChecked={covered === "Yes"}
+                />{" "}
+                Sale already in gross
+              </label>
+            </fieldset>
+          );
+        })}
+        <button type="button" onClick={() => setLength(length + 1)}>
+          Add special ticket
+        </button>
+        {error && <p role="alert">{error}</p>}
+        <div className="pair">
+          <button type="button" onClick={cancel}>
+            Cancel
+          </button>
+          <button className="primary">Apply to sheet</button>
+        </div>
+      </form>
+    </dialog>
+  );
 }
 
 export default function Sheet({ movie, reports, onReview }: Props) {
@@ -182,6 +310,9 @@ export default function Sheet({ movie, reports, onReview }: Props) {
   const [dirty, setDirty] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [editor, setEditor] = useState<DayValues>();
+  const [full, setFull] = useState(false);
+  const section = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const api = useRef<ReturnType<typeof mount> | null>(null);
   const { cells, row, dates } = makeWeek(movie, reports, date, imported);
@@ -222,26 +353,69 @@ export default function Sheet({ movie, reports, onReview }: Props) {
   }, [revision, date, imported]);
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !editor) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = true;
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, editor]);
   const canReplace = () =>
     !dirty || window.confirm("Discard unsaved ticket counts?");
-  async function review() {
+  useEffect(() => {
+    if (!full) return;
+    const changed = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.fullscreenElement && !editor)
+        setFull(false);
+    };
+    document.addEventListener("fullscreenchange", changed);
+    window.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("fullscreenchange", changed);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [full, editor]);
+  function toggleFull() {
+    if (full) {
+      if (document.fullscreenElement === section.current)
+        void document.exitFullscreen().catch(() => {});
+      setFull(false);
+    } else {
+      setFull(true);
+      // Keep the edge-to-edge layout when the platform denies native fullscreen.
+      void section.current?.requestFullscreen?.().catch(() => {});
+    }
+  }
+  async function review(edit = false) {
     if (!ready || !api.current) return;
     try {
-      const values = await api.current.read();
+      const values = await api.current.values();
       const overflow = (imported?.specials ?? current?.specials ?? []).slice(3);
+      if (edit) {
+        setError("");
+        setEditor({
+          counts: values.counts,
+          extras: [
+            ...values.extras,
+            ...overflow.map((s) => [
+              s.price,
+              s.name,
+              s.qty,
+              s.included ? "Yes" : "No",
+            ]),
+          ],
+        });
+        return;
+      }
       onReview({
         ...current,
         date,
-        ...values,
-        specials: [...values.specials, ...overflow],
+        ...readCounts(values.counts),
+        specials: [...readSpecials(values.extras), ...overflow],
       });
     } catch (e) {
       setError(String(e));
@@ -275,7 +449,24 @@ export default function Sheet({ movie, reports, onReview }: Props) {
     }
   }
   return (
-    <section className="sheet" data-sheet-dirty={dirty}>
+    <section
+      ref={section}
+      className={full ? "sheet sheet-full" : "sheet"}
+      data-sheet-dirty={dirty || Boolean(editor)}
+    >
+      {editor && (
+        <DayEditor
+          values={editor}
+          date={date}
+          cancel={() => setEditor(undefined)}
+          apply={(values) => {
+            setReady(false);
+            setDirty(true);
+            setImported(values);
+            setEditor(undefined);
+          }}
+        />
+      )}
       <h2>{movie.title} · Excel</h2>
       <label>
         Reporting date
@@ -296,22 +487,37 @@ export default function Sheet({ movie, reports, onReview }: Props) {
         {dirty ? "Unsaved changes" : current ? "Saved record" : "New record"}
       </p>
       <p>
-        Select the date to edit. Enter counts in green. Below PWD, enter unit
-        price, ticket name and quantity. Blank price means free.
+        Select a reporting date, then use Edit day or type in the green cells.
+        Choose Review day to verify and save. Free tickets do not count toward
+        TA.
       </p>
-      <div
-        style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBlock: 10 }}
-      >
+      <div className="sheet-tools">
+        <button data-expand-sheet onClick={toggleFull}>
+          {full ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+          {full ? "Exit full screen" : "Full screen"}
+        </button>
+        <button disabled={!ready} onClick={() => review(true)}>
+          <Pencil size={16} />
+          Edit day
+        </button>
+        <button
+          className="review-day"
+          disabled={!ready}
+          onClick={() => review()}
+        >
+          Review day
+        </button>
         <button disabled={!ready} onClick={() => api.current?.undo()}>
           Undo
         </button>
         <button disabled={!ready} onClick={() => api.current?.redo()}>
           Redo
         </button>
-        <button disabled={!ready} onClick={review}>
-          Review day
-        </button>
-        <button onClick={() => fileInput.current?.click()}>Import Excel</button>
+        {!full && (
+          <button onClick={() => fileInput.current?.click()}>
+            Import Excel
+          </button>
+        )}
         <input
           type="file"
           hidden
@@ -324,13 +530,15 @@ export default function Sheet({ movie, reports, onReview }: Props) {
             e.target.value = "";
           }}
         />
-        <button
-          onClick={download}
-          disabled={dirty}
-          title="Review and save your changes before exporting"
-        >
-          Export week
-        </button>
+        {!full && (
+          <button
+            onClick={download}
+            disabled={dirty}
+            title="Review and save your changes before exporting"
+          >
+            Export week
+          </button>
+        )}
       </div>
       {choice && (
         <div>
@@ -385,7 +593,7 @@ export default function Sheet({ movie, reports, onReview }: Props) {
         ref={host}
         className="workbook"
         style={{
-          height: "max(420px,60vh)",
+          height: full ? undefined : "max(420px,60vh)",
           position: "relative",
           overflow: "hidden",
           pointerEvents: ready ? "auto" : "none",

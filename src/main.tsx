@@ -197,6 +197,14 @@ function App({ uid }: { uid: string }) {
         return;
       const screen = screens.current.get(target.index);
       if (!screen) return;
+      const collapse = document.querySelector<HTMLButtonElement>(
+        ".sheet-full [data-expand-sheet]",
+      );
+      if (collapse) {
+        history.go(position.current - target.index);
+        collapse.click();
+        return;
+      }
       if (!canLeave()) {
         history.go(position.current - target.index);
         return;

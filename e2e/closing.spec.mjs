@@ -339,3 +339,76 @@ test("only archived movies can be deleted, with confirmation", async ({
   await button(/^Archived/).click();
   await expect(page.getByText("No archived movies yet.")).toBeVisible();
 });
+
+test("phone Excel editor and full screen keep edits through review", async ({
+  page,
+}) => {
+  test.skip(live, "Simulated accounts only");
+  const { button, rows } = await prepareMovie(
+    page,
+    new Date("2026-12-25T01:00:00Z"),
+  );
+  await button("Open Excel").click();
+  await expect(button("Edit day")).toBeEnabled({ timeout: 60000 });
+  await button("Full screen").click();
+  await expect(page.locator(".sheet-full")).toBeVisible();
+  await button("Edit day").click();
+  const editor = page.getByRole("dialog");
+  for (const [label, value] of [
+    ["Regular", "3"],
+    ["Senior", "2"],
+    ["PWD", "1"],
+  ])
+    await editor.getByLabel(label).fill(value);
+  await editor.getByLabel("Category").first().fill("Monitoring Pass");
+  await editor.getByLabel("Qty").first().fill("3");
+  await editor.getByLabel("Price").nth(1).fill("10");
+  await editor.getByLabel("Category").nth(1).fill("Guest");
+  await editor.getByLabel("Qty").nth(1).fill("2");
+  await button("Apply to sheet").click();
+  await expect(editor).toHaveCount(0);
+  await expect(button("Review day")).toBeEnabled({ timeout: 30000 });
+  await button("Exit full screen").click();
+  await expect(page.getByText(/Unsaved changes/)).toBeVisible();
+  await button("Review day").click();
+  await expect(page.getByLabel("Regular (R)")).toHaveValue("3");
+  await expect(page.getByLabel("Category").first()).toHaveValue(
+    "Monitoring Pass",
+  );
+  await page.getByLabel("Screens").fill("1");
+  await page.getByText(/I verified/).click();
+  await expect(page.locator("pre")).toContainText("TA= 8");
+  await expect(page.locator("pre")).toContainText("Guest= 2");
+  await expect(page.locator("pre")).not.toContainText("Monitoring Pass");
+  expect(rows).toHaveLength(0);
+  await button("Save & Copy").click();
+  await expect(page.locator("aside[role=status]")).toContainText(
+    "Saved and copied",
+  );
+  expect(rows[0].admissions).toBe(8);
+  await button("Records").click();
+  await button("Open Excel").click();
+  await expect(button("Edit day")).toBeEnabled({ timeout: 30000 });
+  await page.evaluate(() => {
+    Element.prototype.requestFullscreen = undefined;
+  });
+  await button("Full screen").click();
+  await expect(page.locator(".sheet-full")).toBeVisible();
+  await button("Edit day").click();
+  await expect(editor.getByLabel("Regular")).toHaveValue("3");
+  await editor.getByLabel("Regular").fill("5");
+  await editor.getByRole("button", { name: "Apply to sheet" }).click();
+  await expect(button("Review day")).toBeEnabled({ timeout: 30000 });
+  await page.goBack();
+  await expect(page.locator(".sheet-full")).toHaveCount(0);
+  await button("Review day").click();
+  await expect(page.getByLabel("Regular (R)")).toHaveValue("5");
+  await page.getByText(/I verified/).click();
+  await expect(page.locator("pre")).toContainText("TA= 10");
+  await button("Save & Copy").click();
+  await expect(page.locator("aside[role=status]")).toContainText(
+    "Saved and copied",
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0].version).toBe(2);
+});
