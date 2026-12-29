@@ -55,7 +55,7 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
   );
   await db.exec(
     await readFile(
-      new URL("20261229045529_delete_archived_movie.sql", migration),
+      new URL("20261229050056_delete_archived_movie.sql", migration),
       "utf8",
     ),
   );
