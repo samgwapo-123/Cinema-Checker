@@ -27,6 +27,7 @@ import { MovieForm, Movies } from "./Movies";
 import { db, message } from "./data";
 import {
   syncLedger,
+  deleteArchivedMovie,
   clearSynced,
   backup,
   useServer,
@@ -202,6 +203,15 @@ function App({ uid }: { uid: string }) {
       }
       position.current = target.index;
       const assignment = movies.find((m) => m.id === screen.movie);
+      if (
+        !assignment &&
+        screen.movie &&
+        !["Home", "Records", "Settings", "Add Movie"].includes(screen.page)
+      ) {
+        setPage("Home");
+        tell("");
+        return;
+      }
       if (assignment && assignment.id !== movie?.id) choose(assignment);
       pick(screen.selected);
       requestDate(screen.requested);
@@ -241,6 +251,25 @@ function App({ uid }: { uid: string }) {
     tell("");
     show("Verify Figures");
     window.scrollTo(0, 0);
+  }
+  function removeMovie(m: Movie, reports: Report[]) {
+    void run(async () => {
+      const result = await deleteArchivedMovie(uid, m, reports);
+      set(result.ledger);
+      if (movie?.id === m.id) {
+        const next =
+          result.ledger.movies.find((item) => !item.archived) ??
+          result.ledger.movies[0];
+        if (next) choose(next);
+        else {
+          select(null);
+          localStorage.removeItem(key);
+          pick("");
+          setVoids(false);
+        }
+      }
+      tell("Deleted “" + m.title + "”." + result.warning);
+    });
   }
   function update(m: Movie) {
     void run(async () => {
@@ -541,6 +570,8 @@ function App({ uid }: { uid: string }) {
               rows={ledger.rows}
               busy={busy}
               save={update}
+              remove={removeMovie}
+              synced={!local && !ledger.pending}
               choose={(m) => {
                 choose(m);
                 navigate("Movie");

@@ -3,6 +3,7 @@ import {
   Clapperboard,
   ChevronRight,
   Plus,
+  Trash2,
   ArchiveRestore,
   Archive,
   Pencil,
@@ -51,6 +52,8 @@ export function Movies({
   rows,
   choose,
   edit,
+  remove,
+  synced,
   save,
   busy,
 }: {
@@ -58,6 +61,8 @@ export function Movies({
   rows: Report[];
   choose: (m: Movie) => void;
   edit: (m?: Movie) => void;
+  remove: (m: Movie, reports: Report[]) => void;
+  synced: boolean;
   save: (m: Movie) => void;
   busy: boolean;
 }) {
@@ -77,6 +82,9 @@ export function Movies({
           </button>
         ))}
       </div>
+      {arch && list.length > 0 && !synced && (
+        <small>Connect and sync changes before deleting a movie.</small>
+      )}
       {list.map((m) => (
         <div key={m.id}>
           <MovieCard movie={m} rows={rows} open={() => choose(m)} />
@@ -99,6 +107,39 @@ export function Movies({
               )}
             </button>
           </div>
+          {m.archived && (
+            <button
+              className="delete-movie mt-1 w-full"
+              disabled={busy || !synced}
+              onClick={() => {
+                const reports = rows.filter((r) => r.assignment_id === m.id);
+                if (
+                  window.confirm(
+                    "Permanently delete “" +
+                      m.title +
+                      "” at " +
+                      m.mall +
+                      " · " +
+                      cinemaLabel(m.cinema) +
+                      " (" +
+                      m.format +
+                      ")?\n\n" +
+                      (reports.length
+                        ? "This also deletes " +
+                          reports.length +
+                          " daily report" +
+                          (reports.length === 1 ? "" : "s") +
+                          ", including any voided reports, their history and associated printouts.\n\n"
+                        : "") +
+                      "This cannot be undone.",
+                  )
+                )
+                  remove(m, reports);
+              }}
+            >
+              <Trash2 aria-hidden="true" /> Delete movie
+            </button>
+          )}
         </div>
       ))}
       {!list.length && <p>No {arch ? "archived" : "active"} movies yet.</p>}

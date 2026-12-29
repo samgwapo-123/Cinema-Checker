@@ -171,6 +171,51 @@ export function syncLedger(uid: string, change?: Change) {
     }
   });
 }
+// Never queue a permanent deletion to run later without a fresh review.
+export function deleteArchivedMovie(
+  uid: string,
+  movie: Movie,
+  reports: Report[],
+) {
+  return exclusive(uid, async () => {
+    const state = await read(uid);
+    if (!navigator.onLine || !state || state.queue.length)
+      throw Error("Connect and sync changes before deleting a movie.");
+    if (
+      !movie.archived ||
+      !state.movies.some(
+        (m) => m.id === movie.id && m.archived && m.version === movie.version,
+      )
+    )
+      throw Error("Archived movie changed. Refresh records.");
+    await session(uid);
+    const { data, error } = await db.rpc("delete_archived_movie", {
+      movie_id: movie.id,
+      expected_version: movie.version,
+      report_versions: Object.fromEntries(
+        reports.map((r) => [r.id, r.version]),
+      ),
+    });
+    if (error) throw error;
+    state.movies = state.movies.filter((m) => m.id !== movie.id);
+    state.rows = state.rows.filter((r) => r.assignment_id !== movie.id);
+    await write(uid, state);
+    const photos: string[] = data ?? [];
+    let warning = "";
+    try {
+      for (let i = 0; i < photos.length; i += 100) {
+        await session(uid);
+        const batch = photos.slice(i, i + 100);
+        const result = await db.storage.from("printouts").remove(batch);
+        if (result.error || result.data?.length !== batch.length)
+          throw Error("Incomplete cleanup");
+      }
+    } catch {
+      warning = " Some private printout files may still be in storage.";
+    }
+    return { ledger: snapshot(state, false), warning };
+  });
+}
 export async function pendingPhoto(path: string) {
   const uid = path.split("/")[0];
   if (localStorage.getItem(deviceAccount) !== uid) return;

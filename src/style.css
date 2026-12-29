@@ -604,3 +604,8 @@ summary {
   border-color: #b45309;
   background: #fffbeb;
 }
+
+.shell button.delete-movie {
+  color: #991b1b;
+  background: #fef2f2;
+}

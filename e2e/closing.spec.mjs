@@ -30,10 +30,26 @@ async function prepareMovie(page, fixedDate) {
         };
       } else if (path.endsWith("/user")) json = { id: "user" };
       else if (path.endsWith("movie_assignments")) {
-        if (body) {
+        if (req.method() === "PATCH") {
+          const id = new URL(req.url()).searchParams.get("id").slice(3);
+          const movie = movies.find((m) => m.id === id);
+          Object.assign(movie, body, { version: movie.version + 1 });
+          json = { id };
+        } else if (body) {
           movies.push({ ...body, version: 1 });
           json = { id: body.id };
         } else json = movies;
+      } else if (path.endsWith("delete_archived_movie")) {
+        const index = movies.findIndex(
+          (m) =>
+            m.id === body.movie_id &&
+            m.archived &&
+            m.version === body.expected_version,
+        );
+        expect(index).toBeGreaterThanOrEqual(0);
+        expect(body.report_versions).toEqual({});
+        movies.splice(index, 1);
+        json = [];
       } else if (path.endsWith("daily_reports")) json = rows;
       else if (path.endsWith("save_report")) {
         const r = body.payload;
@@ -291,4 +307,35 @@ test("Dec 27: void a misdated report, backfill both days and reuse its version",
     voided: false,
     r: 4,
   });
+});
+
+test("only archived movies can be deleted, with confirmation", async ({
+  page,
+}) => {
+  test.skip(live, "Simulated accounts only");
+  const { button } = await prepareMovie(page, new Date("2026-12-25T01:00:00Z"));
+  await button("Home").click();
+  const remove = button("Delete movie");
+  await expect(remove).toHaveCount(0);
+  await button(/^Archive$/).click();
+  await button(/^Archived/).click();
+  await expect(remove).toBeEnabled();
+  await page.context().setOffline(true);
+  await expect(remove).toBeDisabled();
+  await page.context().setOffline(false);
+  await expect(remove).toBeEnabled();
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("QA screening");
+    await d.dismiss();
+  });
+  await remove.click();
+  await expect(remove).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await remove.click();
+  await expect(page.getByText("No archived movies yet.")).toBeVisible();
+  await page.goBack();
+  await expect(button("Add Movie")).toBeVisible();
+  await page.reload();
+  await button(/^Archived/).click();
+  await expect(page.getByText("No archived movies yet.")).toBeVisible();
 });
