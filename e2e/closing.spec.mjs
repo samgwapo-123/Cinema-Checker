@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 const live = process.env.CINEMA_LIVE === "1";
 
-async function prepareMovie(page, fixedDate, google = false) {
+async function prepareMovie(page, fixedDate, google = false, legacy = false) {
   const movies = [],
     rows = [];
   let links = [];
@@ -45,6 +45,15 @@ async function prepareMovie(page, fixedDate, google = false) {
           json = { id };
         } else if (body) {
           movies.push({ ...body, version: 1 });
+          if (legacy)
+            links = [
+              {
+                managed: true,
+                book: "legacyworkbook",
+                tabs: { [body.id]: 42 },
+                version: 1,
+              },
+            ];
           json = { id: body.id };
         } else json = movies;
       } else if (path.endsWith("delete_archived_movie")) {
@@ -356,6 +365,84 @@ test("manual link opens the saved movie tab directly after reload", async ({
   await button("Open Excel").click();
   const tab = await opened;
   await expect(tab).toHaveURL(url);
+});
+test("Open Excel waits for successful weekly migration of a linked flat tab", async ({
+  page,
+  context,
+}) => {
+  test.skip(live, "Simulated accounts only");
+  await page.route("https://accounts.google.com/gsi/client", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: 'window.google={accounts:{oauth2:{initTokenClient:({callback})=>({requestAccessToken:()=>callback({access_token:"test",expires_in:3600})})}}}',
+    }),
+  );
+  let attempts = 0;
+  await page.route("https://sheets.googleapis.com/**", async (route) => {
+    const req = route.request();
+    if (req.url().endsWith(":batchUpdate")) {
+      const ops = req.postDataJSON().requests;
+      const update = ops.find((op) => op.updateCells).updateCells;
+      expect(update.start.sheetId).toBe(42);
+      expect(update.rows[0].values[0].userEnteredValue.stringValue).toBe(
+        "TOP GROSS",
+      );
+      return route.fulfill({ status: ++attempts === 1 ? 500 : 200, json: {} });
+    }
+    return route.fulfill({
+      json: {
+        valueRanges: [
+          {
+            dataFilters: [{ gridRange: { sheetId: 42 } }],
+            valueRange: {
+              values: [
+                [
+                  "Date (YYYY-MM-DD)",
+                  "Regular",
+                  "Senior",
+                  "PWD",
+                  "Screens",
+                  "Saved TA",
+                  "Saved gross",
+                  "Saved tax",
+                  "Saved net",
+                  "Status",
+                  "Report ID",
+                  "Version",
+                ],
+              ],
+            },
+          },
+        ],
+      },
+    });
+  });
+  const { button } = await prepareMovie(
+    page,
+    new Date("2026-12-25T01:00:00Z"),
+    true,
+    true,
+  );
+  await page.reload();
+  await button("QA screening").click();
+  await button("Open Excel").click();
+  await expect(button("Open Excel")).toBeDisabled();
+  await button("Reconnect Google").click();
+  await expect(page.getByText(/Google Sheets request failed/)).toBeVisible();
+  await expect(button("Open Excel")).toBeDisabled();
+  await button("Sync Google Sheets").click();
+  await expect(button("Open Excel")).toBeEnabled();
+  await page.reload();
+  await button("QA screening").click();
+  await expect(button("Open Excel")).toContainText("View & edit movie tab");
+  await context.route("https://docs.google.com/**", (r) =>
+    r.fulfill({ body: "Sheets" }),
+  );
+  const opened = context.waitForEvent("page");
+  await button("Open Excel").click();
+  await expect(await opened).toHaveURL(
+    "https://docs.google.com/spreadsheets/d/legacyworkbook/edit#gid=42",
+  );
 });
 test("Google connection creates a tab and imported figures require review", async ({
   page,

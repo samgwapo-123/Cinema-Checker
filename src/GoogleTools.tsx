@@ -32,6 +32,16 @@ declare global {
 }
 export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
   const [links, setLinks] = useState<Links | null>(null);
+  // A saved link predates the weekly layout. Only a successful Sheets sync
+  // confirms that this device can open the managed tab directly.
+  const formatKey = "top-gross-v2:" + uid;
+  const [confirmed, setConfirmed] = useState(() =>
+    localStorage.getItem(formatKey),
+  );
+  function signature(book: Links) {
+    return JSON.stringify([book.book, Object.entries(book.tabs).sort()]);
+  }
+  const needsSync = !!links?.managed && confirmed !== signature(links);
   const [client, setClient] = useState("");
   const [ready, loaded] = useState(false);
   const [error, fail] = useState("");
@@ -168,18 +178,27 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
         ledger.rows,
       );
       if (current.current && next !== links) await persist(next);
+      if (
+        current.current &&
+        ledger.movies.every((m) => next.tabs[m.id] != null)
+      ) {
+        const stamp = signature(next);
+        setConfirmed(stamp);
+        localStorage.setItem(formatKey, stamp);
+      }
     });
   }
   useEffect(() => {
     if (ledger !== last.current) sync();
   }, [ledger, token, online, ready, working]);
   function url(id: string) {
-    return links && links.tabs[id] != null
+    return ready && !needsSync && links && links.tabs[id] != null
       ? tabUrl(links.book, links.tabs[id])
       : "";
   }
   return {
     url,
+    needsSync,
     error,
     working,
     ready,
@@ -228,6 +247,16 @@ export function GoogleTools({
       {s.error && <p role="alert">{s.error}</p>}
       {s.working && <p>Connecting to Google Sheets…</p>}
       {local && <p>Reconnect and sync your records to use Google Sheets.</p>}
+      {s.needsSync && !local && !s.working && (
+        <p>
+          {s.client
+            ? token
+              ? "Sync Google Sheets to prepare the weekly TOP GROSS view."
+              : "Reconnect Google to prepare the weekly TOP GROSS view. Then tap Open Excel."
+            : "Google access is unavailable. Refresh to check the workbook connection."}{" "}
+          Your original rows stay in the tab, hidden below the weekly reports.
+        </p>
+      )}
       {!links && s.client && (
         <p>
           Google access is optional. Cinema Checker creates and updates a

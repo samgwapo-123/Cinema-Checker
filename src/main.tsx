@@ -501,7 +501,9 @@ function App({ uid }: { uid: string }) {
                         {n}
                         <small>
                           {n === "Open Excel" && !sheets.url(movie.id)
-                            ? "Connect a workbook"
+                            ? sheets.needsSync
+                              ? "Set up weekly TOP GROSS"
+                              : "Connect a workbook"
                             : hint}
                         </small>
                       </span>
