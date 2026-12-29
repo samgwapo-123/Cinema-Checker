@@ -97,17 +97,17 @@ test("Excel round trip keeps counts, pricing, formulas, styles and protection", 
     "TOP GROSS"
   ];
   assert.equal(sheet.D5.f, "C1*C5");
-  assert.equal(sheet.B4.w, "12/25/26");
-  assert.equal(sheet.B12.w, "12/26/26");
-  assert.equal(sheet.G4.v, "TDG");
-  assert.equal(sheet.H4.v, "TDN");
-  assert.equal(sheet.I4.v, "TA to date");
+  assert.equal(sheet.W4.v, "2026-12-25");
+  assert.equal(sheet.W12.v, "2026-12-26");
+  assert.equal(sheet.A8.v, "1ST DAY");
+  assert.equal(sheet.A56.v, "7th DAY");
+  assert.equal(sheet["!cols"][22].hidden, true);
   assert.equal(sheet.G5, undefined);
   assert.equal(sheet.G7, undefined);
-  assert.equal(sheet.H11.f, "G11-G11/1.1*0.1");
+  assert.equal(sheet.C69.f, "SUM(C64:C67)");
   assert.equal(sheet.C1.v, 299);
-  assert.equal(sheet.F68.z, "#,##0.00");
-  assert.equal(sheet.C5.s.fgColor.rgb, "D6F8DE");
+  assert.equal(sheet.F69.z, "#,##0.00");
+  assert.equal(sheet.A68.s.fgColor.rgb, "C1E4F5");
   const xml = unzipSync(bytes);
   assert.match(strFromU8(xml["xl/worksheets/sheet1.xml"]), /<sheetProtection/);
   assert.match(strFromU8(xml["xl/styles.xml"]), /locked="0"/);

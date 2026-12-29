@@ -34,7 +34,7 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
   const [links, setLinks] = useState<Links | null>(null);
   // A saved link predates the weekly layout. Only a successful Sheets sync
   // confirms that this device can open the managed tab directly.
-  const formatKey = "top-gross-v2:" + uid;
+  const formatKey = "top-gross-v3:" + uid;
   const [confirmed, setConfirmed] = useState(() =>
     localStorage.getItem(formatKey),
   );
@@ -362,7 +362,13 @@ export function GoogleTools({
           onClick={() =>
             s.run(async () => {
               const { exportWeek } = await import("./excel");
-              const { cells, dates } = makeWeek(movie, rows, date);
+              const { cells, dates } = makeWeek(
+                movie,
+                rows,
+                date,
+                undefined,
+                movie.start_date,
+              );
               const a = document.createElement("a");
               a.href = URL.createObjectURL(
                 new Blob([new Uint8Array(exportWeek(cells))]),

@@ -1,4 +1,4 @@
-import { cumulative, shortDate } from "./domain.ts";
+import { cumulative, shortDate, ticketFigures } from "./domain.ts";
 import type { Movie, Report, Special } from "./domain.ts";
 
 export const columns = [12.13, 25, 11.88, 17.25, 15.63, 15.88, 16, 16, 13];
@@ -222,7 +222,13 @@ export function makeWeek(
     if (more.length) paid.push(paidExtras(overflowStart, overflowRow - 1));
     put("C" + total, "=" + paid.join("+"), "total");
     const official = report?.use_official ? report.official : null;
-    amounts(total, official != null ? String(official) : sumDay("D"), "total");
+    amounts(
+      total,
+      official != null && report && !ticketFigures(report).gross.eq(official)
+        ? String(official)
+        : sumDay("D"),
+      "total",
+    );
     put("G" + total, "=" + gross + "+D" + total, "total", true);
     put("H" + total, "=G" + total + "-G" + total + "/1.1*0.1", "total", true);
     put("I" + total, "=" + admissions + "+C" + total, "total");

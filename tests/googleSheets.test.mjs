@@ -87,9 +87,20 @@ test("editable TOP GROSS week matches the reference and retains review versions"
   assert.equal(values[7][0], "1ST DAY");
   assert.equal(values[55][0], "7th DAY");
   assert.equal(values[4][3], "=C1*C5");
-  assert.match(values[10][2], /SUMIF\(W8:W10/);
+  assert.equal(values[1][2], "=C1*0.8");
+  assert.equal(values[63][3], "=C1*C64");
+  assert.equal(values[64][3], "=C2*C65");
+  assert.equal(values[18][2], "=SUM(C13:C18)");
+  assert.equal(values[68][2], "=SUM(C64:C67)");
+  const v2 = values.map((row) => row.slice());
+  v2[0][25] = v2[0][25].replace("CC-week:3:", "CC-week:2:");
+  const upgrade = layout(movie, [report], v2);
+  assert.equal(upgrade.carry.length, 7);
+  assert.equal(upgrade.carry[0].shift, 16);
+  assert.equal(values[10][2], "=SUM(C5:C10)");
+  assert.match(values[66][2], /SUMIF\(W8:W10/);
   assert.equal(values[68][1], "TOTAL");
-  assert.equal(values[68][3], "=SUM(D11,D19,D27,D35,D43,D51,D59)");
+  assert.equal(values[68][3], "=SUM(D64:D67)");
   assert.ok(data[62].values[5].userEnteredFormat.backgroundColor);
   assert.equal(
     data[7].values[0].userEnteredFormat.textFormat.foregroundColor.red,

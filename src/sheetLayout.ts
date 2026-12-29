@@ -26,7 +26,7 @@ export const rowHeight = (r: number) =>
     ? 27
     : ([30, 27, 29, 30, 29, 32, 29][dayRows.indexOf(r - 6)] ?? 21);
 export function templateWeek(lines: Lines, i: number) {
-  return String(lines[i]?.[25]).startsWith("CC-week:2:");
+  return /^CC-week:[23]:/.test(String(lines[i]?.[25]));
 }
 const dateAt = (line: Value[]) => line?.[22] || line?.[0];
 const days = [
@@ -129,17 +129,19 @@ function formatCell(cell: Cell | undefined, r: number, c: number) {
             },
           }
         : {}),
-      ...(cell?.money
-        ? {
-            numberFormat: {
-              type: "NUMBER",
-              pattern:
-                r === 67 || dayRows.some((n) => r >= n + 3 && r <= n + 5)
-                  ? "#,##0.00;-#,##0.00;;@"
-                  : "#,##0.00",
-            },
-          }
-        : {}),
+      ...(r === 67 && c === 2
+        ? { numberFormat: { type: "NUMBER", pattern: "0;-0;;@" } }
+        : cell?.money
+          ? {
+              numberFormat: {
+                type: "NUMBER",
+                pattern:
+                  r === 67 || dayRows.some((n) => r >= n + 3 && r <= n + 5)
+                    ? "#,##0.00;-#,##0.00;;@"
+                    : "#,##0.00",
+              },
+            }
+          : {}),
       ...(cell?.style === "center" || (r === 63 && c >= 2 && c < 6)
         ? { horizontalAlignment: "CENTER" }
         : {}),
@@ -163,6 +165,32 @@ function weekRows(
     undefined,
     movie.start_date,
   );
+  const { grid, last } = weeklyGrid(cells, offset);
+  grid.J1 = { value: stamp, style: "plain", money: false };
+  dayRows.forEach((n, i) => {
+    const report = reports.find((r) => r.date === dates[i]);
+    for (const [col, value] of Object.entries({
+      H: report?.voided ? undefined : report?.screens,
+      I: report?.version ?? 0,
+      J: report?.id,
+    }))
+      grid[col + (n - 1)] = { value, style: "plain", money: false };
+  });
+  return Array.from({ length: last + 3 }, (_, i) => ({
+    values: widths.map((_, c) =>
+      c >= 6 && c < 22
+        ? {}
+        : formatCell(
+            grid["ABCDEFGHIJ"[c >= 22 ? c - 16 : c] + (i + 1)],
+            i + 1,
+            c,
+          ),
+    ),
+  }));
+}
+
+export function weeklyGrid(cells: Record<string, Cell>, offset = 0) {
+  const dates = dayRows.map((n) => cells["B" + (n - 1)].date!);
   const last = lastRow(cells);
   const grid: Record<string, Cell> = {};
   function put(key: string, value: Value | undefined) {
@@ -182,8 +210,7 @@ function weekRows(
       formula: cell.formula?.replace(/\b([A-F])(\d+)\b/g, shift),
     };
   }
-  put("J1", stamp);
-  if (movie.sr_discount === movie.pwd_discount) {
+  if (cells.B2.value === "Price/ SC/PWD") {
     delete grid.D2;
     for (const cell of Object.values(grid))
       if (cell.formula)
@@ -193,16 +220,30 @@ function weekRows(
         );
     delete grid.E2;
   }
+  for (const cell of [grid.C2, grid.E2]) {
+    if (cell?.formula === `C${offset + 1}*(1-20/100)`)
+      cell.formula = `C${offset + 1}*0.8`;
+  }
+  for (let i = 0; i < 3; i++) {
+    const price =
+      (i === 2 && grid.E2 ? "E" : "C") + (offset + (i === 0 ? 1 : 2));
+    if (
+      dayRows.every(
+        (n) => grid["D" + (n + i)].formula === price + "*C" + (n + i + offset),
+      )
+    )
+      grid["D" + (64 + i)].formula = price + "*C" + (64 + i + offset);
+  }
   dayRows.forEach((n, i) => {
-    const date = dates[i],
-      report = reports.find((r) => r.date === date);
+    const date = dates[i];
     delete grid["A" + (n - 1)];
     delete grid["B" + (n - 1)];
     put("A" + (n + 3), days[i]);
+    grid["A" + (n + 3)].style = "day";
     put("G" + (n - 1), date);
-    put("H" + (n - 1), report?.voided ? undefined : report?.screens);
-    put("I" + (n - 1), report?.version ?? 0);
-    put("J" + (n - 1), report?.id);
+    // Daily attendance includes passes. Weekly TA counts paid admissions.
+    const sum = grid["C" + (n + 6)];
+    sum.formula = "SUM(C" + (n + offset) + ":C" + (n + 5 + offset) + ")";
     delete grid["G" + (n + 2)];
     for (let j = 0; j < 3; j++)
       if (!grid["B" + (n + 3 + j)]?.value) put("B" + (n + 3 + j), defaults[j]);
@@ -213,26 +254,35 @@ function weekRows(
     );
     put("H" + (r + 1), dates[d]);
   }
-  const specials = reports.filter((r) => !r.voided).flatMap((r) => r.specials);
-  const names = [...new Set(specials.map((s) => s.name))];
-  put("B67", names.length > 1 ? "SPECIAL" : names[0]);
-  if (!names.length) delete grid.C67;
-  else
-    grid.C67 = {
-      ...grid.C67,
-      formula: grid.D67.formula?.replace(/D(\d+)/g, "C$1"),
-    };
-  return Array.from({ length: last + 3 }, (_, i) => ({
-    values: widths.map((_, c) =>
-      c >= 6 && c < 22
-        ? {}
-        : formatCell(
-            grid["ABCDEFGHIJ"[c >= 22 ? c - 16 : c] + (i + 1)],
-            i + 1,
-            c,
-          ),
-    ),
-  }));
+  const names = new Set<string>();
+  const paid: string[] = [];
+  for (const n of dayRows) {
+    const extras = [n + 3, n + 4, n + 5];
+    for (let r = 70; r <= last + 1; r++)
+      if (grid["H" + r]?.value === grid["G" + (n - 1)].value) extras.push(r);
+    for (const r of extras)
+      if (grid["C" + r]?.value) names.add(String(grid["B" + r].value));
+    const start = n + 3 + offset;
+    paid.push(`SUMIF(W${start}:W${start + 2},">0",C${start}:C${start + 2})`);
+    for (const r of extras.slice(3)) {
+      paid.push(`IF(W${r + offset}>0,C${r + offset},0)`);
+      grid["C" + (n + 6)].formula += "+C" + (r + offset);
+    }
+  }
+  put("B67", names.size > 1 ? "SPECIAL" : [...names][0]);
+  if (!names.size)
+    grid.B67.formula = dayRows.reduceRight(
+      (otherwise, n) =>
+        `IF(C${n + 3 + offset}>0,B${n + 3 + offset},${otherwise})`,
+      '""',
+    );
+  grid.C67.formula = paid.join("+");
+  grid.C69.formula = `SUM(C${64 + offset}:C${67 + offset})`;
+  if (dayRows.every((n) => grid["D" + (n + 6)].formula?.startsWith("SUM("))) {
+    grid.D69.formula = `SUM(D${64 + offset}:D${67 + offset})`;
+    grid.E69.formula = `SUM(E${64 + offset}:E${67 + offset})`;
+  }
+  return { grid, last };
 }
 
 export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
@@ -250,7 +300,7 @@ export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
     const group = reports.filter((r) => dates.includes(r.date));
     const stamp =
       marker +
-      "2:" +
+      "3:" +
       JSON.stringify([
         first,
         movie.version,

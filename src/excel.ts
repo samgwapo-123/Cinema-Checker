@@ -1,13 +1,12 @@
 import * as XLSX from "xlsx";
 import { unzipSync, zipSync, strFromU8, strToU8 } from "fflate";
 import {
-  columns,
   dayRows,
-  lastRow,
   readSpecials,
   type Grid,
   type Quantities,
 } from "./workbook.ts";
+import { weeklyGrid, widths, rowHeight } from "./sheetLayout.ts";
 
 export type ImportDay = {
   label: string;
@@ -41,19 +40,29 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
     const sheet = book.Sheets[name];
     if (sheet.A1?.v !== "TOP GROSS") continue;
     const overflow = new Map<string, unknown[][]>();
-    const legacy = sheet.G4?.v !== "TDG";
-    const group = legacy ? "H" : "G";
+    const weekly = sheet.A8?.v === "1ST DAY" && !!sheet.W4?.v;
+    const legacy = !weekly && sheet.G4?.v !== "TDG";
+    const group = weekly ? "X" : legacy ? "H" : "G";
     function ticket(n: number) {
-      const values = (legacy ? "ABCG" : "ABC").split("").map((col) => {
-        const cell = sheet[col + n];
-        if (cell?.f) throw Error("Enter extra ticket details as plain values.");
-        return cell?.v;
-      });
-      // New sheets mark sales counted elsewhere with a protected zero gross.
+      const values = (weekly ? "WBC" : legacy ? "ABCG" : "ABC")
+        .split("")
+        .map((col) => {
+          const cell = sheet[col + n];
+          if (cell?.f)
+            throw Error("Enter extra ticket details as plain values.");
+          return cell?.v;
+        });
+      if (
+        weekly &&
+        !values[0] &&
+        !values[2] &&
+        ["advance", "mtrcb"].includes(values[1])
+      )
+        return [];
       if (!legacy && sheet["D" + n]?.f === "0") values.push("Yes");
       return values;
     }
-    for (let n = 69; n <= 4096 && sheet[group + n]; n++) {
+    for (let n = weekly ? 70 : 69; n <= 4096 && sheet[group + n]; n++) {
       const key = sheet[group + n].v;
       const items = overflow.get(key) ?? [];
       items.push(ticket(n));
@@ -81,14 +90,16 @@ export function importDays(bytes: Uint8Array): ImportDay[] {
         },
       );
       const serial = sheet["B" + (row - 1)]?.v;
-      const date = legacy
-        ? sheet["G" + row]?.v
-        : new Date((serial - 25569) * 86400000).toISOString().slice(0, 10);
+      const date = weekly
+        ? sheet["W" + (row - 1)].v
+        : legacy
+          ? sheet["G" + row]?.v
+          : new Date((serial - 25569) * 86400000).toISOString().slice(0, 10);
       const label = sheet["A" + (row - 1)]?.v ?? "Day " + (idx + 1);
-      const key = legacy ? date : label;
+      const key = legacy || weekly ? date : label;
       const [r, sr, pwd] = values;
       const specials =
-        sheet["A" + (row + 2)]?.v === "Unit price"
+        weekly || sheet["A" + (row + 2)]?.v === "Unit price"
           ? readSpecials([3, 4, 5].map((offset) => ticket(row + offset)))
           : undefined;
       if (specials && overflow.has(key))
@@ -126,28 +137,37 @@ function formatted(bytes: Uint8Array, grid: Grid) {
       const unlocked = dayRows.some(
         (row) =>
           (n >= row && n < row + 3 && ref[0] === "C") ||
-          (n >= row + 3 && n < row + 6 && "ABC".includes(ref[0])),
+          (n >= row + 3 && n < row + 6 && "BC".includes(ref[0])),
       );
       const style = unlocked ? "input" : cell.style;
       const font =
         style === "day"
           ? 2
-          : style === "heading" || (style === "total" && ref[0] === "B")
+          : style === "heading" ||
+              ((style === "total" || n === 69) && ref[0] === "B")
             ? 1
             : 0;
-      const fill = style === "summary" ? 2 : style === "input" ? 3 : 0;
+      const fill = n >= 63 && n <= 69 ? 2 : 0;
       const border = style === "total" ? 1 : 0;
       const xf =
         '<xf xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1" applyProtection="1" fontId="' +
         font +
         '" numFmtId="' +
-        (cell.date ? 164 : money ? 4 : 0) +
+        (money
+          ? n === 67 || dayRows.some((d) => n >= d + 3 && n <= d + 5)
+            ? 165
+            : 4
+          : ref === "C67"
+            ? 166
+            : 0) +
         '" fillId="' +
         fill +
         '" borderId="' +
         border +
         '">' +
-        (style === "center" ? '<alignment horizontal="center"/>' : "") +
+        (style === "center" || (n === 63 && "CDEF".includes(ref[0]))
+          ? '<alignment horizontal="center"/>'
+          : "") +
         '<protection locked="' +
         (style === "input" ? 0 : 1) +
         '"/></xf>';
@@ -159,7 +179,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
   files["xl/styles.xml"] =
     strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="1"><numFmt numFmtId="164" formatCode="mm/dd/yy"/></numFmts>
+<numFmts count="2"><numFmt numFmtId="165" formatCode="#,##0.00;-#,##0.00;;@"/><numFmt numFmtId="166" formatCode="0;-0;;@"/></numFmts>
 <fonts count="3">
 <font><sz val="11"/><name val="Aptos Narrow"/></font>
 <font><b/><sz val="11"/><name val="Aptos Narrow"/></font>
@@ -179,11 +199,24 @@ function formatted(bytes: Uint8Array, grid: Grid) {
   return zipSync(files);
 }
 
-export function exportWeek(cells: Grid) {
+export function exportWeek(source: Grid) {
+  const { grid, last } = weeklyGrid(source);
+  const cells: Grid = {};
+  for (const [key, cell] of Object.entries(grid)) {
+    const col = key[0];
+    cells[(col === "G" ? "W" : col === "H" ? "X" : col) + key.slice(1)] = cell;
+  }
+  const length = last + 1;
+  for (let n = 1; n <= length; n++)
+    for (const c of "ABCDEF") {
+      const cell = (cells[c + n] ??= { style: "plain", money: false });
+      if (dayRows.includes(n - 6)) cell.style = "total";
+    }
   const book = XLSX.utils.book_new();
   const sheet: XLSX.WorkSheet = {
-    "!ref": "A1:I" + lastRow(cells),
-    "!cols": columns.map((width) => ({ width })),
+    "!ref": "A1:X" + length,
+    "!cols": widths.slice(0, 24).map((wpx, i) => ({ wpx, hidden: i >= 6 })),
+    "!rows": Array.from({ length }, (_, i) => ({ hpx: rowHeight(i + 1) })),
     "!protect": {},
   };
   for (const [ref, c] of Object.entries(cells)) {
