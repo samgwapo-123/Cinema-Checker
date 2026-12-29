@@ -63,10 +63,31 @@ test("editable TOP GROSS week matches the reference and retains review versions"
   const data = sheets[0].data[0].rowData;
   const values = lines(data);
   assert.equal(values[0][0], "TOP GROSS");
+  assert.deepEqual(
+    sheets[0].data[0].columnMetadata.slice(0, 6).map((c) => c.pixelSize),
+    [97, 111, 95, 138, 125, 127],
+  );
+  assert.equal(data[7].values[0].userEnteredFormat.textFormat.fontSize, 16);
+  assert.equal(sheets[0].data[0].rowMetadata[10].pixelSize, 30);
+  assert.equal(values[66][1], "Pass");
+  assert.equal(values[3][0], "");
+  assert.ok(values.every((row) => row.slice(6, 22).every((v) => v === "")));
+  assert.deepEqual(data[62].values[5].userEnteredFormat.backgroundColor, {
+    red: 193 / 255,
+    green: 228 / 255,
+    blue: 245 / 255,
+  });
+  const old = values.map((row) => [...row.slice(0, 6), ...row.slice(22)]);
+  old[0][9] = "CC-week:legacy";
+  for (let i = 3; i <= 51; i += 8) old[i][0] = old[i][6];
+  const migrated = layout(movie, [report], old);
+  assert.equal(migrated.carry.length, 7);
+  assert.ok(migrated.archive.length);
+  assert.equal(migrated.rowData.length, 71);
   assert.equal(values[7][0], "1ST DAY");
   assert.equal(values[55][0], "7th DAY");
   assert.equal(values[4][3], "=C1*C5");
-  assert.match(values[10][2], /SUMIF\(G8:G10/);
+  assert.match(values[10][2], /SUMIF\(W8:W10/);
   assert.equal(values[68][1], "TOTAL");
   assert.equal(values[68][3], "=SUM(D11,D19,D27,D35,D43,D51,D59)");
   assert.ok(data[62].values[5].userEnteredFormat.backgroundColor);

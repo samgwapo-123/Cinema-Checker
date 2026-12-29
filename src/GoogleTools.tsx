@@ -249,10 +249,9 @@ export function GoogleTools({
       )}
       {links?.managed && (
         <p>
-          Open Excel opens your editable Google spreadsheet. Use the first block
-          for your date. Enter ticket counts in C and screens in H beside the
-          date. For extra tickets, use B for the name, C for quantity and G for
-          price. Review the day here before saving. Older versions stay below.
+          Enter ticket counts in column C and extra ticket names in B. Set
+          screens and special prices during review. Sync Google Sheets to
+          refresh the weekly format.
         </p>
       )}
       {!links?.managed && (

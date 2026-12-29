@@ -1,5 +1,6 @@
 import {
   layout,
+  templateWeek,
   weeklyDay,
   isWeek,
   widths,
@@ -129,11 +130,12 @@ export function newTabs(
       title = base + " (" + i + ")";
     used.add(title.toLowerCase());
     const reports = rows.filter((r) => r.assignment_id === m.id);
-    const { rowData } = layout(m, reports);
+    const { rowData, heights } = layout(m, reports);
     return {
       properties: {
         sheetId,
         title,
+        tabColorStyle: { rgbColor: { blue: 1 } },
         gridProperties: {
           columnCount: 26,
           rowCount: Math.max(1000, rowData.length + 100),
@@ -142,9 +144,10 @@ export function newTabs(
       data: [
         {
           rowData,
+          rowMetadata: heights.map((pixelSize) => ({ pixelSize })),
           columnMetadata: widths.map((pixelSize, i) => ({
             pixelSize,
-            hiddenByUser: i >= 8,
+            hiddenByUser: i >= 22,
           })),
         },
       ],
@@ -155,7 +158,7 @@ function dimensions(sheetId: number) {
   return widths.map((pixelSize, i) => ({
     updateDimensionProperties: {
       range: { sheetId, dimension: "COLUMNS", startIndex: i, endIndex: i + 1 },
-      properties: { pixelSize, hiddenByUser: i >= 8 },
+      properties: { pixelSize, hiddenByUser: i >= 22 },
       fields: "pixelSize,hiddenByUser",
     },
   }));
@@ -240,16 +243,17 @@ export function sheetsApi(token: string) {
           rows.filter((r) => r.assignment_id === movie.id),
           lines,
         );
-        if (!isWeek(lines, 0)) {
+        if (!templateWeek(lines, 0)) {
           requests.push(
             {
               updateSheetProperties: {
                 properties: {
                   sheetId,
+                  tabColorStyle: { rgbColor: { blue: 1 } },
                   gridProperties: { frozenRowCount: 0, frozenColumnCount: 0 },
                 },
                 fields:
-                  "gridProperties.frozenRowCount,gridProperties.frozenColumnCount",
+                  "tabColorStyle,gridProperties.frozenRowCount,gridProperties.frozenColumnCount",
               },
             },
             ...dimensions(sheetId),
@@ -269,7 +273,12 @@ export function sheetsApi(token: string) {
             { addSheet: { properties: sheet.properties } },
             ...writeLayout(
               sheet.properties.sheetId,
-              { rowData: sheet.data[0].rowData, carry: [] },
+              {
+                rowData: sheet.data[0].rowData,
+                carry: [],
+                archive: [],
+                heights: sheet.data[0].rowMetadata.map((r) => r.pixelSize),
+              },
               false,
             ),
             ...dimensions(sheet.properties.sheetId),
