@@ -384,7 +384,7 @@ test("Google connection creates a tab and imported figures require review", asyn
               valueRange: {
                 values: sheet.data[0].rowData.map(({ values }, i) =>
                   values.map(({ userEnteredValue: v }, j) =>
-                    i === 3 && j === 7
+                    i === 3 && j === 23
                       ? 1
                       : j === 2 && i >= 4 && i <= 6
                         ? 7 - i
