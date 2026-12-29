@@ -1,5 +1,6 @@
 import {
   calculate,
+  matchesAdmissions,
   discounted,
   money,
   type Pricing,
@@ -157,7 +158,11 @@ export function parseReport(text: string, pricing: Pricing): Reading | null {
       );
   }
   // Only propose a correction if line sales, day admissions AND day gross agree.
-  if (day && rows.length) {
+  if (
+    day &&
+    rows.length &&
+    !matchesAdmissions({ ...pricing, ...result }, result.printedAdmissions)
+  ) {
     const difference = Number(day[1]) - rows.reduce((n, row) => n + row.qty, 0);
     if (difference) {
       const candidates = rows.filter((row) => {

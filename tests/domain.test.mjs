@@ -57,7 +57,7 @@ by: Psalm Racaza`,
   );
   assert.throws(() => closing(movie, { ...day, verified: false }, []));
 });
-test("closing lists only today's special ticket counts, including free passes", () => {
+test("closing lists only today's special ticket counts, excluding free passes", () => {
   const passes = {
     ...day,
     specials: [
@@ -67,16 +67,13 @@ test("closing lists only today's special ticket counts, including free passes", 
     ],
   };
   const report = closing(movie, passes, []);
-  assert.match(
-    report,
-    /PWD= 14\nMMFF Monitoring Pass= 3\nMTRCB Pass= 3\nG= 128,819.20/,
-  );
-  assert.match(report, /TA= 447\n/);
+  assert.match(report, /PWD= 14\nMTRCB Pass= 1\nG= 128,819.20/);
+  assert.match(report, /TA= 442\n/);
   const next = { ...day, id: "2", date: "2026-12-26" };
   const standard = closing(movie, next, [passes]);
   assert.match(standard, /PWD= 14\nG= 128,809.20/);
   assert.doesNotMatch(standard, /Pass/);
-  assert.match(standard, /TA= 888\n/);
+  assert.match(standard, /TA= 883\n/);
 });
 test("replace old value, exclude other assignments, voids, future dates and drafts", () => {
   const rows = [
@@ -126,15 +123,15 @@ test("backfills and corrections refresh latest closing without changing daily li
   const result = latestClosing(movie, first, [later]);
   assert.equal(result.row.id, "27");
   assert.doesNotMatch(result.text, /Guest/);
-  assert.match(result.text, /TDG= 897.00\nTDN= 815.45\nTA= 6/);
+  assert.match(result.text, /TDG= 897.00\nTDN= 815.45\nTA= 3/);
   const rows = [
     later,
     first,
     { ...day, id: "28", date: "2026-12-28", voided: true },
   ];
   const updated = latestClosing(movie, { ...first, r: 2 }, rows);
-  assert.match(updated.text, /TDG= 1,196.00\nTDN= 1,087.27\nTA= 7/);
-  assert.match(closing(movie, first, rows), /TDG= 299.00\nTDN= 271.82\nTA= 4/);
+  assert.match(updated.text, /TDG= 1,196.00\nTDN= 1,087.27\nTA= 4/);
+  assert.match(closing(movie, first, rows), /TDG= 299.00\nTDN= 271.82\nTA= 1/);
 });
 test("retain fractional unit prices for independent discounts until display", () => {
   const row = {
@@ -195,4 +192,20 @@ test("correct only a unique observed count that balances the showing", () => {
     ]),
     undefined,
   );
+});
+
+test("100 percent discounts exclude free categories while paid included sales count", () => {
+  const report = closing(
+    movie,
+    {
+      ...day,
+      sr_discount: 100,
+      pwd_discount: 100,
+      specials: [{ name: "Guest", qty: 2, price: 5, included: true }],
+    },
+    [],
+  );
+  assert.doesNotMatch(report, /SR=|PWD=/);
+  assert.match(report, /Guest= 2/);
+  assert.match(report, /TA= 392/);
 });

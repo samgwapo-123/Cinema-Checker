@@ -5,6 +5,7 @@ import {
   calculate,
   ticketFigures,
   ticketCount,
+  matchesAdmissions,
   cinemaLabel,
   latestClosing,
   shortDate,
@@ -149,9 +150,7 @@ export default function Entry({
     tickets.gross.isFinite() &&
     money(data.official) !== money(tickets.gross);
   const admissions = ticketCount(data);
-  const mismatch =
-    reading?.printedAdmissions !== undefined &&
-    reading.printedAdmissions !== admissions;
+  const mismatch = !matchesAdmissions(data, reading?.printedAdmissions);
   const ready =
     Boolean(data.date) &&
     !collision &&
@@ -250,20 +249,24 @@ export default function Entry({
             />
           </label>
         </div>
-        <label>
-          Is the sale already in gross? Count each ticket once.
-          <select
-            required
-            value={String(s.included)}
-            onChange={(e) => patch({ included: e.target.value === "true" })}
-          >
-            <option value="undefined" disabled>
-              Check printout
-            </option>
-            <option value="true">Yes, count tickets only</option>
-            <option value="false">No, add to gross</option>
-          </select>
-        </label>
+        {s.price === 0 ? (
+          <small>Free ticket · excluded from TA and closing text</small>
+        ) : (
+          <label>
+            Is the sale already in gross?
+            <select
+              required
+              value={String(s.included)}
+              onChange={(e) => patch({ included: e.target.value === "true" })}
+            >
+              <option value="undefined" disabled>
+                Check printout
+              </option>
+              <option value="true">Yes, count tickets only</option>
+              <option value="false">No, add to gross</option>
+            </select>
+          </label>
+        )}
         Subtotal{" "}
         {Number.isFinite(s.price * s.qty) ? "₱" + money(subtotal(s)) : "—"}
       </fieldset>
@@ -433,7 +436,7 @@ export default function Entry({
               <Plus /> Add Special Ticket
             </button>
             <div className="spread">
-              Tickets today{" "}
+              Paid tickets today{" "}
               <strong>{Number.isFinite(admissions) ? admissions : "—"}</strong>
             </div>
           </article>

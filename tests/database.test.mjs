@@ -59,6 +59,12 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL("20261229055335_paid_admissions.sql", migration),
+      "utf8",
+    ),
+  );
   const login = (id) =>
     db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
   const query = async (sql, args = []) => (await db.query(sql, args)).rows;
@@ -143,7 +149,7 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
           official: null,
           specials: [{ name: "bad", qty: -1, price: 10, included: false }],
         }),
-        /check constraint/,
+        /check constraint|paid admissions/,
       );
       assert.equal((await query("select * from printout_images")).length, 1);
       assert.equal((await query("select * from audit_logs")).length, 2);
@@ -181,7 +187,8 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
         ...draft,
         version: 1,
         ack: true,
-        admissions: 446,
+        admissions: 444,
+        paid_only: true,
         specials: [
           { name: "Free pass", qty: 2, price: 0, included: false },
           { name: "MTRCB", qty: 1, price: 10, included: false },
@@ -190,9 +197,21 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
       };
       await assert.rejects(
         save({ ...edit, admissions: 441 }),
-        /including every special ticket/,
+        /paid admissions/,
+      );
+      await assert.rejects(
+        save({ ...edit, admissions: 446 }),
+        /paid admissions/,
       );
       await save(edit);
+      assert.equal(
+        (
+          await query("select admissions from daily_reports where id=$1", [
+            draft.id,
+          ])
+        )[0].admissions,
+        444,
+      );
       await assert.rejects(save({ ...edit, voided: true }), /changed/);
       assert.equal(
         +(
@@ -200,7 +219,22 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
         )[0].gross,
         128819.2,
       );
-      await save({ ...edit, version: 2, voided: true });
+      // A pre-update offline save sends all admissions. Normalize it on write.
+      await save({
+        ...edit,
+        paid_only: undefined,
+        admissions: 446,
+        version: 2,
+        voided: true,
+      });
+      assert.equal(
+        (
+          await query("select admissions from daily_reports where id=$1", [
+            draft.id,
+          ])
+        )[0].admissions,
+        444,
+      );
       await save({ ...edit, version: 3, voided: false });
       const history = await query(
         "select snapshot from audit_logs where report_id=$1 order by version",

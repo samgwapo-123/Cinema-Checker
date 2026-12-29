@@ -126,7 +126,11 @@ test("all seven days count three extra rows and preserve free and paid tickets",
   ]);
   const { cells } = makeWeek(movie, [{ ...record, specials }], record.date);
   for (const r of dayRows) {
-    assert.equal(cells["C" + (r + 6)].formula, `SUM(C${r}:C${r + 5})`);
+    assert.ok(
+      cells["C" + (r + 6)].formula.includes(
+        `SUMIF(A${r + 3}:A${r + 5},">0",C${r + 3}:C${r + 5})`,
+      ),
+    );
     assert.equal(cells["D" + (r + 6)].formula, `SUM(D${r}:D${r + 5})`);
   }
   assert.equal(cells.A8.value, 0);
@@ -142,7 +146,8 @@ test("all seven days count three extra rows and preserve free and paid tickets",
     [{ ...record, specials: more }],
     record.date,
   ).cells;
-  assert.equal(overflow.C11.formula, "SUM(C5:C10,C69:C71)");
+  assert.ok(overflow.C11.formula.endsWith('SUMIF(A69:A71,">0",C69:C71)'));
+  assert.equal(overflow.C67.formula, "C68-SUM(C64:C66)");
   assert.deepEqual(importDays(exportWeek(overflow))[0].specials, more);
   assert.throws(() => readSpecials([[10, "Guest", -1]]));
   assert.throws(() => readSpecials([[10, "Guest", 1, "unknown"]]));

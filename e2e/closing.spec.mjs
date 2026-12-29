@@ -226,8 +226,8 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
     timeout: 30000,
   });
   await expect(page.locator("pre")).toContainText("TDG= 4,320.00");
-  await expect(page.locator("pre")).toContainText("TA= 18");
-  await expect(page.locator("pre")).toContainText("Guest= 3");
+  await expect(page.locator("pre")).toContainText("TA= 15");
+  await expect(page.locator("pre")).not.toContainText("Guest=");
   if (live) {
     await page.reload();
     await button("Records").click();
@@ -253,7 +253,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toContain("12/25/26");
     expect(copied.replaceAll("\r\n", "\n")).toContain(
-      "TDG= 4,620.00\nTDN= 4,200.00\nTA= 19",
+      "TDG= 4,620.00\nTDN= 4,200.00\nTA= 16",
     );
     await page.getByLabel("Reporting date").selectOption(rows[1].id);
     await expect(page.locator("pre")).toContainText("TA= 1");

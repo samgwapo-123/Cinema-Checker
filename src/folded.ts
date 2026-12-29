@@ -4,7 +4,7 @@ import {
   closestStandardGross,
   calculate,
   discounted,
-  ticketCount,
+  printedCount,
   type Pricing,
 } from "./domain.ts";
 import { category, type Reading } from "./printout.ts";
@@ -117,7 +117,7 @@ export function foldedReading(
     if (!admissions) return null;
   }
   if (index !== keys.length) return null;
-  const count = ticketCount(totals);
+  const count = printedCount(totals);
   const gross = calculate({ ...pricing, ...totals })
     .gross.mul(100)
     .toFixed(0);
@@ -253,7 +253,7 @@ export function standardColumns(
     for (const key of ["r", "sr", "pwd"] as const) totals[key] += verified[key];
   }
   if (Math.min(senior, pwd, regular) < Math.ceil(screens / 2)) return null;
-  const count = ticketCount(totals);
+  const count = printedCount(totals);
   if (
     !bands.at(-2)!.some((v) => v.count === String(count)) ||
     (draft.printedAdmissions !== undefined &&

@@ -1,7 +1,12 @@
 import { captureScale } from "./quality.ts";
 import { columnImage, pitch } from "./columns.ts";
 import { parseReport } from "./printout.ts";
-import { ticketFigures, money, ticketCount, type Pricing } from "./domain.ts";
+import {
+  ticketFigures,
+  money,
+  matchesAdmissions,
+  type Pricing,
+} from "./domain.ts";
 import { tableImage } from "./reportImage.ts";
 import { numericBands, locateRows } from "./numericBands.ts";
 import { standardColumns, blurryTotal, foldedReading } from "./folded.ts";
@@ -107,7 +112,10 @@ export async function readPrintout(
       if (
         !reading ||
         reading.official === null ||
-        reading.printedAdmissions !== ticketCount(reading) ||
+        !matchesAdmissions(
+          { ...pricing, ...reading },
+          reading.printedAdmissions,
+        ) ||
         money(ticketFigures({ ...pricing, ...reading }).gross) !==
           money(reading.official) ||
         reading.warnings.length

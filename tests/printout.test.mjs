@@ -19,7 +19,7 @@ test('aggregate by category and price, ignore unrelated text and repeated totals
  assert.equal(d.screens,2)
  assert.equal(d.r,7)
  assert.deepEqual(d.specials.map(x=>[x.name,x.qty,x.price]),[['Guest Pass',4,0],['Guest Pass',2,10]])
- assert.equal(ticketCount(d),16)
+ assert.equal(ticketCount(d),12)
  assert.equal(money(calculate({...price,...d}).gross),'2,370.00')
  assert.equal(d.official,2370)
 })
@@ -44,3 +44,11 @@ test("a missing admissions column leaves the count unknown",()=>{
  assert.equal(d.official,128809.2);
  assert.equal(d.printedAdmissions,undefined);
 });
+
+test('both paid and all-ticket printout totals reconcile free passes',()=>{
+ for (const count of [12,16]){
+ const d=parseReport(sample.replace("Day Total 16","Day Total "+count),price)
+ assert.deepEqual(d.warnings,[])
+ assert.equal(ticketCount(d),12)
+ }
+})

@@ -96,12 +96,33 @@ export function split(value: Decimal.Value) {
 export const discounted = (price: number, percent: number) =>
   new D(price).mul(new D(100).minus(percent)).div(100);
 export const subtotal = (s: Special) => new D(s.price).mul(s.qty);
-export function ticketCount(
+export function printedCount(
   row: Pick<Report, "r" | "sr" | "pwd" | "specials">,
 ) {
   return row.specials.reduce(
     (sum, item) => sum + item.qty,
     row.r + row.sr + row.pwd,
+  );
+}
+// Printouts may count complimentary passes. TA is paid admissions only.
+type TicketRows = Pick<Report, "r" | "sr" | "pwd" | "specials"> &
+  Partial<Pricing>;
+export function ticketCount(row: TicketRows) {
+  return row.specials.reduce(
+    (sum, s) => sum + (s.price > 0 ? s.qty : 0),
+    row.r +
+      (row.sr_discount === 100 ? 0 : row.sr) +
+      (row.pwd_discount === 100 ? 0 : row.pwd),
+  );
+}
+export function matchesAdmissions(
+  row: TicketRows,
+  printed: number | undefined,
+) {
+  return (
+    printed === undefined ||
+    printed === printedCount(row) ||
+    printed === ticketCount(row)
   );
 }
 export function calculate(
@@ -148,9 +169,9 @@ export function cumulative(rows: Report[], id: string, date: string) {
 function specialTicketLines(specials: Special[]) {
   // Different unit prices matter for sales, but the closing lists counts by name.
   const categories = new Map<string, { name: string; qty: number }>();
-  for (const { name, qty } of specials) {
+  for (const { name, qty, price } of specials) {
     const label = name.trim().replace(/\s+/g, " ");
-    if (!label || qty <= 0) continue;
+    if (!label || qty <= 0 || !(price > 0)) continue;
     const key = label.toLowerCase();
     const category = categories.get(key);
     if (category) category.qty += qty;
@@ -194,8 +215,8 @@ export function closing(movie: Movie, row: Report, rows: Report[]) {
     movie.title,
     "ADM= " + row.adm,
     "R= " + row.r,
-    "SR= " + row.sr,
-    "PWD= " + row.pwd,
+    ...(row.sr_discount === 100 ? [] : ["SR= " + row.sr]),
+    ...(row.pwd_discount === 100 ? [] : ["PWD= " + row.pwd]),
     ...specialTicketLines(row.specials),
     "G= " + money(daily.gross),
     "N= " + money(daily.net),
@@ -297,7 +318,7 @@ export function reconcileShowing(
 ) {
   function supported(group: StandardCounts) {
     const row = { ...pricing, ...group, specials: [] };
-    const count = String(ticketCount(row)),
+    const count = String(printedCount(row)),
       gross = calculate(row).gross.mul(100).toFixed(0);
     return subtotals.some((v) => v.count === count || v.gross === gross);
   }

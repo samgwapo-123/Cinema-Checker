@@ -2,7 +2,7 @@
 
 Six tabs share the TOP GROSS template. In Perfect Marriage, C1 = 299, C2 = C1 × 0.8. C5:C7 are 390, 37 and 14. C11 adds those three. D11 adds their gross sales. Tax divides gross by 1.1 then multiplies by 0.1. Net subtracts unrounded tax. Keep full precision through accumulation and display two decimals. Never seed new assignments from these values.
 
-The checker confirmed ADM is the admission price, #SCREENS counts that day's showings and TA counts tickets since day one. Pass pricing depends on the printout. A row contributes its quantity to TA even when the price is blank or zero. Included sales contribute no additional gross. The printed price determines a separate pass's subtotal. No automatic advance or fee adjustments. Reports use calculated gross.
+The checker confirmed ADM is the admission price, #SCREENS counts that day's showings and TA counts tickets since day one. Pass pricing depends on the printout. Zero-price tickets stay in the workbook and printed headcount but are excluded from TA and closing text. Paid tickets already included in gross still count toward TA. Included sales contribute no additional gross. The printed price determines a separate pass's subtotal. No automatic advance or fee adjustments. Reports use calculated gross.
 
 ## Detailed Distributors Report
 

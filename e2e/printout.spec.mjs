@@ -339,8 +339,8 @@ async function verifyPhoto(page, slow) {
   await expect(button("Save & Copy")).toBeDisabled();
   await page.getByText(/I verified/).click();
   await expect(page.locator("pre")).toHaveCount(1);
-  await expect(page.locator("pre")).toContainText("MMFF Monitoring Pass= 3");
-  await expect(page.locator("pre")).toContainText("TA= 255");
+  await expect(page.locator("pre")).not.toContainText("Monitoring Pass");
+  await expect(page.locator("pre")).toContainText("TA= 252");
   await expect(page.locator("pre")).toContainText("C2 2D");
   await expect(page.locator("pre")).toContainText("N= 65,780.00");
   expect(writes).toEqual([]);

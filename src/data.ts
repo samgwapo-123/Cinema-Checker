@@ -60,7 +60,7 @@ export async function saveMovie(movie: Movie) {
 }
 export async function persist(row: Report, ack: boolean) {
   const { error } = await db.rpc("save_report", {
-    payload: { ...row, admissions: ticketCount(row), ack },
+    payload: { ...row, admissions: ticketCount(row), paid_only: true, ack },
   });
   if (error) throw error;
 }

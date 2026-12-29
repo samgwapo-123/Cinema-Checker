@@ -211,7 +211,15 @@ export function makeWeek(
         : "") +
       ")";
     put("B" + total, "TOTAL", "total");
-    put("C" + total, "=" + sumDay("C"), "total");
+    // Use unit prices, since a paid sale can already be included in gross.
+    const paidExtras = (start: number, end: number) =>
+      `SUMIF(A${start}:A${end},">0",C${start}:C${end})`;
+    const paid = [
+      ...unitPrices.map((price, j) => `IF(${price}>0,C${row + j},0)`),
+      paidExtras(row + 3, row + 5),
+    ];
+    if (more.length) paid.push(paidExtras(overflowStart, overflowRow - 1));
+    put("C" + total, "=" + paid.join("+"), "total");
     const official = report?.use_official ? report.official : null;
     amounts(total, official != null ? String(official) : sumDay("D"), "total");
     put("G" + total, "=" + gross + "+D" + total, "total", true);
@@ -238,7 +246,25 @@ export function makeWeek(
           ")"
         : "SUM(" + dayRows.map((row) => column + (row + idx)).join(",") + ")";
     put("B" + (64 + i), label, "summary");
-    put("C" + (64 + i), "=" + sum("C"), "summary");
+    put(
+      "C" + (64 + i),
+      i === 3
+        ? "=C68-SUM(C64:C66)"
+        : i < 3
+          ? "=SUM(" +
+            dayRows
+              .map((row, j) => {
+                const p = active.find((r) => r.date === dates[j]) ?? movie;
+                return (i === 1 && p.sr_discount === 100) ||
+                  (i === 2 && p.pwd_discount === 100)
+                  ? "0"
+                  : "C" + (row + i);
+              })
+              .join(",") +
+            ")"
+          : "=" + sum("C"),
+      "summary",
+    );
     amounts(64 + i, sum("D"), "summary");
   });
   return { cells, row: dayRows[day], dates };
