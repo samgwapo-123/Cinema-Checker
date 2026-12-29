@@ -47,7 +47,7 @@ import {
 import "./style.css";
 import { Install, OfflineAssets } from "./Install";
 
-const Sheet = lazy(() => import("./Sheet"));
+import { useSheets, GoogleTools } from "./GoogleTools";
 const Scan = lazy(() => import("./Scan"));
 const nav = [
   ["Home", House],
@@ -56,7 +56,7 @@ const nav = [
 ] as const;
 const shortcuts = [
   ["Scan Printout", "Upload or take a photo", Camera],
-  ["Open Excel", "View & edit records", FileSpreadsheet],
+  ["Open Google Sheets", "View & edit movie tab", FileSpreadsheet],
   ["Manual Entry", "Enter figures yourself", Pencil],
   ["Closing Report", "Copy a verified report", Copy],
   ["Records", "Review past days", History],
@@ -71,6 +71,7 @@ function App({ uid }: { uid: string }) {
   const key = "assignment:" + uid;
   const [ledger, set] = useState<Snapshot>();
   const [online, network] = useState(navigator.onLine);
+  const sheets = useSheets(uid, online, ledger);
   const local = !online || ledger?.local;
   const [id, select] = useState(localStorage.getItem(key));
   const [page, setPage] = useState("Home");
@@ -92,6 +93,12 @@ function App({ uid }: { uid: string }) {
   const live = rows.filter((r) => !r.voided);
   const current = live.find((r) => r.id === selected) ?? live.at(-1);
   const pending = movie && !deferred ? pendingReports(movie, rows) : null;
+  function openSheets() {
+    if (!movie) return;
+    const url = sheets.url(movie.id);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    else navigate("Records");
+  }
   function choose(m: Movie) {
     defer(false);
     select(m.id);
@@ -136,7 +143,7 @@ function App({ uid }: { uid: string }) {
       window.removeEventListener("offline", connection);
     };
   }, []);
-  // Avoid replacing a workbook or draft while it is being edited.
+  // Avoid replacing a draft while it is being edited.
   useEffect(() => {
     if (
       !online ||
@@ -155,15 +162,11 @@ function App({ uid }: { uid: string }) {
   function canLeave() {
     return (
       !busy &&
-      !(
-        (page === "Verify Figures" ||
-          document.querySelector('[data-sheet-dirty="true"]')) &&
-        !confirm("Discard unsaved changes?")
-      )
+      !(page === "Verify Figures" && !confirm("Discard unsaved changes?"))
     );
   }
   // Store only a session marker and position in browser history. Never
-  // serialize a draft, photo or workbook into a browser history entry.
+  // serialize a draft or photo into a browser history entry.
   const [session] = useState(() => crypto.randomUUID());
   const position = useRef(0);
   const screens = useRef(
@@ -197,14 +200,6 @@ function App({ uid }: { uid: string }) {
         return;
       const screen = screens.current.get(target.index);
       if (!screen) return;
-      const collapse = document.querySelector<HTMLButtonElement>(
-        ".sheet-full [data-expand-sheet]",
-      );
-      if (collapse) {
-        history.go(position.current - target.index);
-        collapse.click();
-        return;
-      }
       if (!canLeave()) {
         history.go(position.current - target.index);
         return;
@@ -338,7 +333,7 @@ function App({ uid }: { uid: string }) {
   }
   const home = page === "Home";
   const form = page === "Add Movie" || page === "Edit Movie";
-  const wide = page === "Open Excel" || page === "Verify Figures";
+  const wide = page === "Verify Figures";
   const prompt = pending && !busy && (
     <dialog
       ref={openReminder}
@@ -497,12 +492,18 @@ function App({ uid }: { uid: string }) {
                         n !== "Closing Report" &&
                         n !== "Records"
                       }
-                      onClick={() => navigate(n)}
+                      onClick={() =>
+                        n === "Open Google Sheets" ? openSheets() : navigate(n)
+                      }
                     >
                       <Icon />
                       <span>
                         {n}
-                        <small>{hint}</small>
+                        <small>
+                          {n === "Open Google Sheets" && !sheets.url(movie.id)
+                            ? "Connect a workbook"
+                            : hint}
+                        </small>
                       </span>
                     </button>
                   ))}
@@ -621,15 +622,23 @@ function App({ uid }: { uid: string }) {
                 </select>
                 <div className="pair">
                   <button
-                    disabled={movie.archived}
-                    onClick={() => navigate("Open Excel")}
+                    disabled={!online || !sheets.url(movie.id)}
+                    onClick={openSheets}
                   >
-                    Open Excel
+                    Open Google Sheets
                   </button>
                   <button onClick={() => setVoids(!voids)}>
                     {voids ? "Show active" : "Show voided"}
                   </button>
                 </div>
+                <GoogleTools
+                  key={movie.id}
+                  s={sheets}
+                  movie={movie}
+                  rows={rows}
+                  review={review}
+                  local={!!local}
+                />
                 {!rows.some((r) => r.voided === voids) && (
                   <p>No {voids ? "voided" : "verified"} records.</p>
                 )}
@@ -751,9 +760,6 @@ function App({ uid }: { uid: string }) {
             />
           )}
           <Suspense fallback={<p>Loading {page}…</p>}>
-            {page === "Open Excel" && movie && (
-              <Sheet movie={movie} reports={live} onReview={review} />
-            )}
             {page === "Scan Printout" && movie && (
               <>
                 {requested && <h2>Printout for {displayDate(requested)}</h2>}

@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
 const live = process.env.CINEMA_LIVE === "1";
 
-async function prepareMovie(page, fixedDate) {
+async function prepareMovie(page, fixedDate, google = false) {
   const movies = [],
     rows = [];
+  let links = [];
   const errors = [];
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 500));
@@ -29,7 +30,14 @@ async function prepareMovie(page, fixedDate) {
           },
         };
       } else if (path.endsWith("/user")) json = { id: "user" };
-      else if (path.endsWith("movie_assignments")) {
+      else if (path.endsWith("sheet_config"))
+        json = google
+          ? [{ client_id: "123-test.apps.googleusercontent.com" }]
+          : [];
+      else if (path.endsWith("sheet_links")) {
+        if (body) links = [body];
+        json = links;
+      } else if (path.endsWith("movie_assignments")) {
         if (req.method() === "PATCH") {
           const id = new URL(req.url()).searchParams.get("id").slice(3);
           const movie = movies.find((m) => m.id === id);
@@ -142,7 +150,7 @@ test("prompt for Dec 25 through 27, resume after a break and stop before today",
   expect(errors).toEqual([]);
 });
 
-test("phone entry, reload, correct from records and open desktop workbook", async ({
+test("phone entry, reload, correct from records and add special tickets", async ({
   page,
 }) => {
   const { button, fill, rows, errors } = await prepareMovie(page);
@@ -178,7 +186,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
   await page.reload();
-  await button("Records").click();
+  await button(/^Records$/).click();
   await button(/^Edit$/).click();
   await fill("Regular (R)", "11");
   await expect(page.getByText(/Gross differs/)).toBeVisible();
@@ -196,29 +204,15 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   if (!live) expect(rows).toHaveLength(1);
   await page.setViewportSize({ width: 1280, height: 900 });
   await button("Home").click();
-  await expect(button("Open Excel")).toHaveCount(0);
+  await expect(button("Open Google Sheets")).toHaveCount(0);
   await button("QA screening").click();
   await dismissReminder();
-  await button("Open Excel").click();
-  await expect(page.locator("canvas").first()).toBeAttached({ timeout: 45000 });
-  await expect(button(/Review/i).first()).toBeEnabled({ timeout: 5000 });
-  await page.screenshot({ path: "test-results/grid.png" });
-  await expect(button("Export week")).toBeEnabled();
-  await page.locator(".workbook").click({ position: { x: 385, y: 108 } });
-  await page.keyboard.type("12", { delay: 220 });
-  await page.keyboard.press("Enter");
-  await page.locator(".workbook").click({ position: { x: 230, y: 192 } });
-  await page.keyboard.type("Guest", { delay: 180 });
-  await page.keyboard.press("Enter");
-  await page.locator(".workbook").click({ position: { x: 385, y: 192 } });
-  await page.keyboard.type("3", { delay: 180 });
-  await page.keyboard.press("Enter");
-  await page.screenshot({ path: "test-results/grid-after.png" });
-  await expect(page.getByText(/Unsaved changes/)).toBeVisible();
-  await button("Review day").click();
-  await expect(page.getByLabel("Regular (R)")).toHaveValue("12");
-  await expect(page.getByLabel("Category")).toHaveValue("Guest");
-  await expect(page.getByLabel("Quantity")).toHaveValue("3");
+  await button(/^Records$/).click();
+  await button(/^Edit$/).click();
+  await fill("Regular (R)", "12");
+  await button(/Add Special Ticket/i).click();
+  await fill("Category", "Guest");
+  await fill("Quantity", "3");
   await page.getByText(/Gross differs/).click();
   await page.getByText(/I verified/).click();
   await button("Save & Copy").click();
@@ -230,7 +224,7 @@ test("phone entry, reload, correct from records and open desktop workbook", asyn
   await expect(page.locator("pre")).not.toContainText("Guest=");
   if (live) {
     await page.reload();
-    await button("Records").click();
+    await button(/^Records$/).click();
     await expect(button("Edit")).toHaveCount(1, { timeout: 20000 });
     await expect(page.getByText(/4,320.00 gross/)).toBeVisible();
   } else {
@@ -340,75 +334,78 @@ test("only archived movies can be deleted, with confirmation", async ({
   await expect(page.getByText("No archived movies yet.")).toBeVisible();
 });
 
-test("phone Excel editor and full screen keep edits through review", async ({
+test("manual link opens the saved movie tab directly after reload", async ({
+  page,
+  context,
+}) => {
+  test.skip(live, "Simulated accounts only");
+  const { button } = await prepareMovie(page, new Date("2026-12-25T01:00:00Z"));
+  const url =
+    "https://docs.google.com/spreadsheets/d/abcdefghijklm/edit#gid=42";
+  await context.route("https://docs.google.com/**", (r) =>
+    r.fulfill({ body: "Google Sheets" }),
+  );
+  await button("Open Google Sheets").click();
+  await page.getByLabel("Google Sheets tab URL").fill(url);
+  await button("Save tab link").click();
+  await expect(button("Open Google Sheets")).toBeEnabled();
+  await page.reload();
+  await button("QA screening").click();
+  await expect(button("Open Google Sheets")).toContainText(
+    "View & edit movie tab",
+  );
+  const opened = context.waitForEvent("page");
+  await button("Open Google Sheets").click();
+  const tab = await opened;
+  await expect(tab).toHaveURL(url);
+});
+test("Google connection creates a tab and imported figures require review", async ({
   page,
 }) => {
   test.skip(live, "Simulated accounts only");
+  await page.route("https://accounts.google.com/gsi/client", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: 'window.google={accounts:{oauth2:{initTokenClient:({callback})=>({requestAccessToken:()=>callback({access_token:"test",expires_in:3600})})}}}',
+    }),
+  );
+  let sheet;
+  await page.route("https://sheets.googleapis.com/**", async (route) => {
+    const req = route.request();
+    if (req.url().endsWith("spreadsheets")) {
+      sheet = req.postDataJSON().sheets[0];
+      await route.fulfill({ json: { spreadsheetId: "testspreadsheetid" } });
+    } else {
+      await route.fulfill({
+        json: {
+          valueRanges: [
+            {
+              dataFilters: [
+                { gridRange: { sheetId: sheet.properties.sheetId } },
+              ],
+              valueRange: {
+                values: [
+                  sheet.data[0].rowData[0].values.map(
+                    (v) => v.userEnteredValue.stringValue,
+                  ),
+                  ["2026-12-25", 3, 2, 1, 1],
+                ],
+              },
+            },
+          ],
+        },
+      });
+    }
+  });
   const { button, rows } = await prepareMovie(
     page,
     new Date("2026-12-25T01:00:00Z"),
+    true,
   );
-  await button("Open Excel").click();
-  await expect(button("Edit day")).toBeEnabled({ timeout: 60000 });
-  await button("Full screen").click();
-  await expect(page.locator(".sheet-full")).toBeVisible();
-  await button("Edit day").click();
-  const editor = page.getByRole("dialog");
-  for (const [label, value] of [
-    ["Regular", "3"],
-    ["Senior", "2"],
-    ["PWD", "1"],
-  ])
-    await editor.getByLabel(label).fill(value);
-  await editor.getByLabel("Category").first().fill("Monitoring Pass");
-  await editor.getByLabel("Qty").first().fill("3");
-  await editor.getByLabel("Price").nth(1).fill("10");
-  await editor.getByLabel("Category").nth(1).fill("Guest");
-  await editor.getByLabel("Qty").nth(1).fill("2");
-  await button("Apply to sheet").click();
-  await expect(editor).toHaveCount(0);
-  await expect(button("Review day")).toBeEnabled({ timeout: 30000 });
-  await button("Exit full screen").click();
-  await expect(page.getByText(/Unsaved changes/)).toBeVisible();
-  await button("Review day").click();
+  await button("Open Google Sheets").click();
+  await button("Connect Google").click();
+  await button("Review day from Sheets").click();
+  expect(sheet.properties.title).toBe("QA screening");
   await expect(page.getByLabel("Regular (R)")).toHaveValue("3");
-  await expect(page.getByLabel("Category").first()).toHaveValue(
-    "Monitoring Pass",
-  );
-  await page.getByLabel("Screens").fill("1");
-  await page.getByText(/I verified/).click();
-  await expect(page.locator("pre")).toContainText("TA= 8");
-  await expect(page.locator("pre")).toContainText("Guest= 2");
-  await expect(page.locator("pre")).not.toContainText("Monitoring Pass");
   expect(rows).toHaveLength(0);
-  await button("Save & Copy").click();
-  await expect(page.locator("aside[role=status]")).toContainText(
-    "Saved and copied",
-  );
-  expect(rows[0].admissions).toBe(8);
-  await button("Records").click();
-  await button("Open Excel").click();
-  await expect(button("Edit day")).toBeEnabled({ timeout: 30000 });
-  await page.evaluate(() => {
-    Element.prototype.requestFullscreen = undefined;
-  });
-  await button("Full screen").click();
-  await expect(page.locator(".sheet-full")).toBeVisible();
-  await button("Edit day").click();
-  await expect(editor.getByLabel("Regular")).toHaveValue("3");
-  await editor.getByLabel("Regular").fill("5");
-  await editor.getByRole("button", { name: "Apply to sheet" }).click();
-  await expect(button("Review day")).toBeEnabled({ timeout: 30000 });
-  await page.goBack();
-  await expect(page.locator(".sheet-full")).toHaveCount(0);
-  await button("Review day").click();
-  await expect(page.getByLabel("Regular (R)")).toHaveValue("5");
-  await page.getByText(/I verified/).click();
-  await expect(page.locator("pre")).toContainText("TA= 10");
-  await button("Save & Copy").click();
-  await expect(page.locator("aside[role=status]")).toContainText(
-    "Saved and copied",
-  );
-  expect(rows).toHaveLength(1);
-  expect(rows[0].version).toBe(2);
 });

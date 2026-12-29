@@ -124,12 +124,14 @@ test("install guidance, offline movie and report, restart, reconnect and conflic
   await page.clock.fastForward(7200000);
   await page.reload();
   await button("Offline show").click();
-  await button("Open Excel").click();
-  await expect(button("Review day")).toBeEnabled({ timeout: 60000 });
+  await button(/^Records$/).click();
+  await expect(button("Open Google Sheets")).toBeDisabled();
+  await page.getByText("Excel files").click();
   const download = page.waitForEvent("download");
   await button("Export week").click();
   expect((await download).suggestedFilename()).toMatch(/xlsx$/);
-  await button("Back").click();
+  await button("Home").click();
+  await button("Offline show").click();
   if (process.env.CHECKER_PHOTO) {
     await button("Scan Printout").click();
     await page

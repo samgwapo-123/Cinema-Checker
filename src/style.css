@@ -66,21 +66,6 @@ body:has(.report-reminder[open]) {
   background: transparent;
   color: var(--green);
 }
-.sheet > div > button,
-.sheet > label input,
-.sheet > div > label select {
-  background: white;
-  padding: 10px;
-  min-height: 44px;
-  border: 1px solid #bbc6bd;
-  border-radius: 8px;
-  margin: 4px;
-}
-.sheet > div > button:enabled {
-  color: #145537;
-  cursor: pointer;
-  font-weight: 600;
-}
 :root {
   font:
     16px/1.45 "Segoe UI",
@@ -147,7 +132,7 @@ small {
   font-weight: 400;
   font-size: 13px;
 }
-.shell button:where(:not(.sheet *)),
+.shell button,
 .login button {
   cursor: pointer;
   display: flex;
@@ -170,7 +155,7 @@ small {
 .login button:hover {
   filter: brightness(0.96);
 }
-.shell button svg:where(:not(.sheet *)) {
+.shell button svg {
   width: 21px;
   height: 21px;
   flex: none;
@@ -299,15 +284,15 @@ fieldset,
   color: #116137;
   font-weight: 750;
 }
-.shell label:where(:not(.sheet *)) {
+.shell label {
   display: grid;
   gap: 6px;
   font-size: 14px;
   font-weight: 600;
   min-width: 0;
 }
-.shell input:where(:not([type="checkbox"], .sheet *)),
-.shell select:where(:not(.sheet *)),
+.shell input:where(:not([type="checkbox"])),
+.shell select,
 .login input {
   border: 1px solid #b7c0b8;
   border-radius: 9px;
@@ -325,7 +310,7 @@ fieldset,
   outline: 3px solid #48ad78;
   outline-offset: 2px;
 }
-.shell aside:not(.sheet *),
+.shell aside,
 .check {
   padding: 13px;
   background: #e6f2e9;
@@ -621,146 +606,4 @@ summary {
 .shell button.delete-movie {
   color: #991b1b;
   background: #fef2f2;
-}
-
-.sheet {
-  min-width: 0;
-}
-.sheet-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-block: 10px;
-}
-.sheet .sheet-tools button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: #edf3ee;
-  border-radius: 10px;
-  font-weight: 600;
-}
-.sheet .sheet-tools .review-day:enabled {
-  background: var(--green);
-  color: white;
-}
-.sheet .sheet-tools button:disabled {
-  opacity: 0.55;
-}
-body:has(.sheet-full) {
-  overflow: hidden;
-}
-.sheet-full {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: white;
-  padding: max(6px, env(safe-area-inset-top))
-    max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom))
-    max(6px, env(safe-area-inset-left));
-  display: flex;
-  flex-direction: column;
-}
-.sheet-full .workbook {
-  flex: 1;
-  min-height: 0;
-}
-.sheet-full > h2,
-.sheet-full > p:not([role="alert"]) {
-  display: none;
-}
-.sheet-full .sheet-tools {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  margin-block: 4px;
-  flex-shrink: 0;
-}
-.sheet-full .sheet-tools button {
-  white-space: nowrap;
-  font-size: 14px;
-  padding: 6px 9px;
-}
-@media (max-width: 440px) {
-  .sheet-full .sheet-tools button {
-    font-size: 13px;
-    padding-inline: 6px;
-  }
-  .sheet-full .sheet-tools button svg {
-    display: none;
-  }
-}
-.sheet-full > label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-}
-.sheet-full > label input {
-  padding: 4px;
-  min-height: 36px;
-}
-.day-editor {
-  text-align: left;
-  width: min(32rem, calc(100% - 16px));
-  padding: 16px;
-}
-.day-editor form {
-  display: grid;
-  gap: 14px;
-}
-.day-editor h2 {
-  margin: 0;
-}
-.day-editor fieldset {
-  min-width: 0;
-  padding-block: 6px;
-  border-top: 1px solid var(--line);
-}
-.day-editor legend {
-  font-weight: 650;
-  color: var(--green);
-}
-.day-editor label {
-  display: block;
-  min-width: 0;
-  font-size: 14px;
-}
-.day-editor input:not([type="checkbox"]) {
-  display: block;
-  width: 100%;
-  background: #edfff2;
-  border: 1px solid #a6cdb4;
-  border-radius: 7px;
-  padding: 8px;
-  min-height: 44px;
-  font-size: 16px;
-}
-.day-editor input[type="checkbox"] {
-  height: 18px;
-  width: 18px;
-  vertical-align: middle;
-}
-.editor-fields {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.day-editor fieldset .editor-fields {
-  grid-template-columns: 1fr 1.6fr 0.8fr;
-}
-.day-editor button:not(.primary) {
-  background: #e9efe8;
-  border-radius: 10px;
-  color: var(--green);
-}
-.day-editor .pair {
-  position: sticky;
-  bottom: 0;
-  background: #fffefa;
-  padding-block: 6px;
-}
-.day-editor [role="alert"] {
-  color: #991b1b;
 }
