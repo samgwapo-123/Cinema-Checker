@@ -47,6 +47,8 @@ test("in-app camera releases the stream before review and on cancellation", asyn
   const { button, writes } = await openPhoto(page, false, true);
   await button("Take Photo").click();
   await expect(page.getByText(/Too dark/)).toBeVisible();
+  await expect(page.getByText(/Flash unavailable/)).toBeVisible();
+  await expect(button("Flash")).toHaveCount(0);
   await button("Capture photo").click();
   await expect(page.getByAltText("Original printout")).toHaveJSProperty(
     "naturalWidth",
@@ -62,6 +64,85 @@ test("in-app camera releases the stream before review and on cancellation", asyn
     "ended",
   );
   await expect(button("Use Photo")).toBeVisible();
+  expect(writes).toEqual([]);
+});
+
+test("flash lights the preview, resets on retake and handles denied changes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.flashCalls = [];
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (...args) {
+      window.finishPhoto = () => encode.apply(this, args);
+    };
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 480;
+      const stream = canvas.captureStream(5);
+      const track = stream.getVideoTracks()[0];
+      window.captureTrack = track;
+      let lit = false;
+      track.getCapabilities = () => ({ torch: true });
+      track.getSettings = () => ({ torch: lit });
+      track.applyConstraints = async ({ advanced }) => {
+        if (window.denyFlash) throw Error("unavailable");
+        lit = advanced[0].torch;
+        window.flashCalls.push(lit);
+      };
+      const ctx = canvas.getContext("2d");
+      const draw = () => {
+        if (track.readyState !== "live") return;
+        ctx.fillStyle = lit ? "white" : "black";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (lit) {
+          ctx.fillStyle = "black";
+          for (let x = 0; x < 640; x += 16) ctx.fillRect(x, 0, 4, 480);
+        }
+        setTimeout(draw, 100);
+      };
+      draw();
+      return stream;
+    };
+  });
+  const { button, writes } = await openPhoto(page, false, true);
+  await button("Take Photo").click();
+  const flash = button("Flash");
+  await expect(flash).toHaveAttribute("aria-pressed", "false");
+  await flash.click();
+  await expect(flash).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/Good quality/)).toBeVisible();
+  await flash.click();
+  await expect(flash).toHaveAttribute("aria-pressed", "false");
+  await flash.click();
+  await expect(page.getByText(/Good quality/)).toBeVisible();
+  await button("Capture photo").click();
+  await expect(button("Preparing photo")).toBeVisible();
+  await expect(page.locator(".capture-quality")).toHaveCount(0);
+  await page.evaluate(() => window.finishPhoto());
+  await expect(button("Retake")).toBeVisible();
+  expect(await page.evaluate(() => window.flashCalls)).toEqual([
+    true,
+    false,
+    true,
+  ]);
+  expect(await page.evaluate(() => window.captureTrack.readyState)).toBe(
+    "ended",
+  );
+  await button("Retake").click();
+  await expect(flash).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(() => (window.denyFlash = true));
+  await flash.click();
+  await expect(page.getByText(/Could not turn on/)).toBeVisible();
+  await expect(button("Capture photo")).toBeEnabled();
+  await page.evaluate(() => (window.denyFlash = false));
+  await flash.click();
+  await expect(flash).toHaveAttribute("aria-pressed", "true");
+  await button("Cancel camera").click();
+  expect(await page.evaluate(() => window.captureTrack.readyState)).toBe(
+    "ended",
+  );
   expect(writes).toEqual([]);
 });
 
