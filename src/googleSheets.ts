@@ -177,16 +177,33 @@ export function sheetsApi(token: string) {
         body: body ? JSON.stringify(body) : undefined,
       },
     );
-    if (!res.ok)
+    if (!res.ok) {
+      const failure = await res.json().catch(() => null);
+      const reason = failure?.error?.details?.find(
+        (item: { reason?: string }) => item.reason,
+      )?.reason;
+      if (reason === "SERVICE_DISABLED")
+        throw Error(
+          "Enable Google Sheets API for the OAuth project, then sync again.",
+        );
+      if (res.status === 429 || res.status >= 500)
+        throw Error(
+          "Google Sheets request failed (" +
+            res.status +
+            "). Retrying automatically.",
+        );
       throw Error(
         res.status === 401
           ? "Reconnect Google to sync."
           : res.status === 403 || res.status === 404
-            ? "Check the Google account, Sheets API and workbook access."
+            ? "Reconnect Google with the account that created this workbook. Sharing the link alone does not give the app access (" +
+              res.status +
+              ")."
             : "Google Sheets request failed (" +
               res.status +
               "). Try syncing again.",
       );
+    }
     return res.json();
   }
   async function read(book: string, ids: number[]) {
@@ -279,6 +296,7 @@ export function sheetsApi(token: string) {
                 rowData: sheet.data[0].rowData,
                 carry: [],
                 archive: [],
+                edits: [],
                 heights: sheet.data[0].rowMetadata.map((r) => r.pixelSize),
               },
               false,

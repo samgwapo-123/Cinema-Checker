@@ -1,4 +1,5 @@
 import type { Movie, Report } from "./domain.ts";
+import { ticketFigures } from "./domain.ts";
 import {
   makeWeek,
   dayRows,
@@ -285,7 +286,107 @@ export function weeklyGrid(cells: Record<string, Cell>, offset = 0) {
   return { grid, last };
 }
 
+type Edit = {
+  rowIndex: number;
+  columnIndex: number;
+  values: {
+    userEnteredValue?: { numberValue: number } | { stringValue: string };
+  }[];
+};
+
+// Only patch input cells on a current week. In particular the original sheet
+// has hand-written daily sums and monitoring passes that aren't in the ledger.
+function patchWeek(
+  lines: Lines,
+  prior: number,
+  movie: Movie,
+  group: Report[],
+  dates: string[],
+  stamp: string,
+): Edit[] | null {
+  if (!String(lines[prior]?.[25]).startsWith("CC-week:3:")) return null;
+  const oldStamp = JSON.parse(
+    String(lines[prior][25]).slice("CC-week:3:".length),
+  );
+  if (oldStamp[1] > movie.version)
+    throw Error("Refresh records before syncing older movie details.");
+  if (oldStamp[1] !== movie.version) return null;
+  const edits: Edit[] = [];
+  const value = (v?: Value) =>
+    v == null
+      ? {}
+      : {
+          userEnteredValue:
+            typeof v === "number" ? { numberValue: v } : { stringValue: v },
+        };
+  for (const [i, n] of dayRows.entries()) {
+    const rowIndex = prior + n - 2;
+    const header = lines[rowIndex];
+    if (header?.[22] !== dates[i])
+      throw Error("Restore the hidden weekly dates before syncing.");
+    const saved = group.find((r) => r.date === dates[i]);
+    if (
+      (header[25] || "") === (saved?.id ?? "") &&
+      header[24] === (saved?.version ?? 0)
+    )
+      continue;
+    if (
+      header[25] &&
+      (!saved || saved.id !== header[25] || Number(header[24]) > saved.version)
+    )
+      throw Error("Refresh records before syncing a newer Sheets version.");
+    const active = saved?.verified && !saved.voided ? saved : undefined;
+    // A change in pricing, official override or ticket structure requires
+    // new calculations. Preserve the previous block in the archive.
+    if (
+      active &&
+      (active.price !== movie.price ||
+        active.sr_discount !== movie.sr_discount ||
+        active.pwd_discount !== movie.pwd_discount ||
+        active.specials.length ||
+        (active.use_official &&
+          active.official != null &&
+          !ticketFigures(active).gross.eq(active.official)))
+    )
+      return null;
+    if (
+      [4, 5, 6].some(
+        (j) =>
+          lines[rowIndex + j]?.[22] !== undefined &&
+          lines[rowIndex + j][22] !== "",
+      ) ||
+      /^=\s*\d+(\.\d+)?\s*$/.test(String(lines[rowIndex + 7]?.[3])) ||
+      (!active && [4, 5, 6].some((j) => lines[rowIndex + j]?.[2]))
+    )
+      return null;
+    for (const [j, key] of (["r", "sr", "pwd"] as const).entries()) {
+      const row = rowIndex + 1 + j;
+      if (String(lines[row]?.[2]).startsWith("="))
+        throw Error(
+          "A ticket count contains a formula. Review it before syncing.",
+        );
+      edits.push({
+        rowIndex: row,
+        columnIndex: 2,
+        values: [value(active?.[key])],
+      });
+    }
+    edits.push({
+      rowIndex,
+      columnIndex: 23,
+      values: [
+        value(active?.screens),
+        value(saved?.version ?? 0),
+        value(saved?.id),
+      ],
+    });
+  }
+  edits.push({ rowIndex: prior, columnIndex: 25, values: [value(stamp)] });
+  return edits;
+}
+
 export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
+  const edits: Edit[] = [];
   const rowData: Row[] = [];
   const carry: { from: number; to: number; shift: number }[] = [];
   const heights: number[] = [];
@@ -310,6 +411,13 @@ export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
       (l, i) => isWeek(lines, i) && dateAt(lines[i + 3]) === first,
     );
     if (prior >= 0 && lines[prior][25] === stamp) continue;
+    if (prior >= 0) {
+      const changes = patchWeek(lines, prior, movie, group, dates, stamp);
+      if (changes) {
+        edits.push(...changes);
+        continue;
+      }
+    }
     const offset = rowData.length;
     rowData.push(...weekRows(movie, group, first, stamp, offset));
     for (let n = 1; n <= rowData.length - offset; n++)
@@ -333,7 +441,7 @@ export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
   }
   if (lines.length && !templateWeek(lines, 0))
     archive.push({ start: 0, end: lines.length });
-  return { rowData, carry, heights, archive };
+  return { rowData, carry, heights, archive, edits };
 }
 
 export function writeLayout(
@@ -343,8 +451,16 @@ export function writeLayout(
 ) {
   const { rowData, carry } = block;
   const count = rowData.length;
-  if (!count) return [];
-  const requests: unknown[] = [];
+  const requests: unknown[] = block.edits.map(
+    ({ rowIndex, columnIndex, values }) => ({
+      updateCells: {
+        start: { sheetId, rowIndex, columnIndex },
+        rows: [{ values }],
+        fields: "userEnteredValue",
+      },
+    }),
+  );
+  if (!count) return requests;
   if (existing)
     requests.push({
       insertDimension: {
