@@ -423,6 +423,8 @@ function App({ uid }: { uid: string }) {
             </>
           ) : busy ? (
             "Saving changes…"
+          ) : sheets.status ? (
+            "Online · Records saved · " + sheets.status
           ) : (
             "Online · All changes synced"
           )}

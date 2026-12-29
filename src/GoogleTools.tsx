@@ -14,11 +14,39 @@ import type { ImportDay } from "./excel";
 import { makeWeek } from "./workbook";
 
 type Token = { access_token: string; expires_in: number };
+type ServerResult = {
+  configured?: boolean;
+  connected?: boolean;
+  links?: Links;
+  values?: (string | number)[][];
+};
+async function server(
+  action: string,
+  fields: Record<string, string> = {},
+): Promise<ServerResult> {
+  const { data, error } = await db.functions.invoke("sheet-sync", {
+    body: { action, ...fields },
+  });
+  if (error) {
+    const info = await error.context?.json?.().catch(() => null);
+    throw Error(
+      info?.error ?? "Google sync service unavailable. Retrying automatically.",
+    );
+  }
+  return data;
+}
 declare global {
   interface Window {
     google?: {
       accounts: {
         oauth2: {
+          initCodeClient: (options: {
+            client_id: string;
+            scope: string;
+            select_account: boolean;
+            callback: (r: { code?: string }) => void;
+            error_callback: () => void;
+          }) => { requestCode: () => void };
           initTokenClient: (options: {
             client_id: string;
             scope: string;
@@ -38,6 +66,10 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
   const [error, fail] = useState("");
   const [working, busy] = useState(false);
   const [token, connect] = useState("");
+  const [configured, configure] = useState(false);
+  const [automatic, enable] = useState(false);
+  const [synced, markSynced] = useState<Snapshot>();
+  const connected = automatic || !!token;
   const [sdk, available] = useState(false);
   const last = useRef<Snapshot | undefined>(undefined);
   const current = useRef(true);
@@ -57,19 +89,32 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
         .select("book,tabs,managed,version,layout_version")
         .eq("owner", uid),
       db.from("sheet_config").select("client_id"),
-    ]).then(([result, config]) => {
+    ]).then(async ([result, config]) => {
       if (!active) return;
       if (result.error || config.error) {
         fail("Unable to load Google Sheets links. Refresh to retry.");
         return;
       }
-      setLinks(result.data[0] ?? null);
+      const saved = result.data[0] ?? null;
+      setLinks(saved);
+      const status =
+        (saved && !saved.managed) || !config.data[0]?.client_id
+          ? ({} as ServerResult)
+          : await server("status").catch(() => null);
+      if (!active) return;
+      configure(!!status?.configured);
+      enable(!!status?.connected);
+      last.current = undefined;
       setClient(
         config.data[0]?.client_id ??
           import.meta.env.VITE_GOOGLE_CLIENT_ID ??
           "",
       );
-      fail("");
+      fail(
+        status === null
+          ? "Could not check automatic sync. Refresh to retry."
+          : "",
+      );
       loaded(true);
     });
     return () => {
@@ -101,6 +146,35 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
       fail("Google connection cancelled. Allow pop-ups and try again.");
     };
     try {
+      if (configured) {
+        window.google.accounts.oauth2
+          .initCodeClient({
+            client_id: client,
+            scope: "https://www.googleapis.com/auth/drive.file",
+            select_account: true,
+            error_callback: cancel,
+            callback: async ({ code }) => {
+              if (!current.current) return;
+              if (!code) return cancel();
+              try {
+                const result = await server("connect", { code });
+                if (!current.current) return;
+                if (!result.links)
+                  throw Error("Reconnect Google to enable automatic sync.");
+                setLinks(result.links);
+                last.current = ledger;
+                markSynced(ledger);
+                enable(true);
+              } catch (e) {
+                fail(message(e));
+              } finally {
+                busy(false);
+              }
+            },
+          })
+          .requestCode();
+        return;
+      }
       window.google.accounts.oauth2
         .initTokenClient({
           client_id: client,
@@ -135,7 +209,11 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
     if (result.error || !result.data.length)
       throw Error("Could not save workbook link. Refresh before retrying.");
     setLinks(next);
-    if (!next) connect("");
+    if (!next) {
+      connect("");
+      enable(false);
+      markSynced(undefined);
+    }
   }
   async function run(action: () => Promise<void>) {
     if (working) return;
@@ -144,7 +222,10 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
     try {
       await action();
     } catch (e) {
-      if (message(e).includes("Reconnect Google")) connect("");
+      if (message(e).includes("Reconnect Google")) {
+        connect("");
+        enable(false);
+      }
       fail(message(e));
     } finally {
       busy(false);
@@ -155,7 +236,7 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
       !ledger ||
       ledger.local ||
       !ledger.movies.length ||
-      !token ||
+      !connected ||
       !ready ||
       !online ||
       working
@@ -163,17 +244,50 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
       return;
     last.current = ledger;
     void run(async () => {
+      if (automatic) {
+        const result = await server("sync");
+        if (!result.links)
+          throw Error("Reconnect Google to enable automatic sync.");
+        if (current.current) {
+          setLinks(result.links);
+          markSynced(ledger);
+        }
+        return;
+      }
       const next = await sheetsApi(token).sync(
         links,
         ledger.movies,
         ledger.rows,
       );
       if (current.current && next !== links) await persist(next);
+      if (current.current) markSynced(ledger);
     });
   }
   useEffect(() => {
     if (ledger !== last.current) sync();
-  }, [ledger, token, online, ready, working]);
+  }, [ledger, token, automatic, online, ready, working]);
+  useEffect(() => {
+    if (
+      !connected ||
+      !error.includes("Retrying automatically") ||
+      !online ||
+      working
+    )
+      return;
+    const retry = window.setTimeout(sync, 30000);
+    return () => window.clearTimeout(retry);
+  }, [error, online, working, ledger, connected, ready]);
+  const status = !links?.managed
+    ? ""
+    : error
+      ? "Google Sheets needs attention in Records."
+      : working
+        ? "Updating Google Sheets…"
+        : !connected
+          ? "Reconnect Google in Records for automatic updates."
+          : synced === ledger
+            ? "Google Sheets synced."
+            : "Google Sheets update pending.";
   function url(id: string) {
     return ready && !needsSync && links && links.tabs[id] != null
       ? tabUrl(links.book, links.tabs[id])
@@ -181,6 +295,10 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
   }
   return {
     url,
+    connected,
+    configured,
+    automatic,
+    status,
     needsSync,
     error,
     working,
@@ -214,7 +332,7 @@ export function GoogleTools({
   );
   const [input, change] = useState("");
   const [days, options] = useState<ImportDay[]>([]);
-  const { links, token } = s;
+  const { links, token, connected } = s;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -233,7 +351,7 @@ export function GoogleTools({
       {s.needsSync && !local && !s.working && (
         <p>
           {s.client
-            ? token
+            ? connected
               ? "Sync Google Sheets to prepare the weekly TOP GROSS view."
               : "Reconnect Google to prepare the weekly TOP GROSS view. Then tap Open Excel."
             : "Google access is unavailable. Refresh to check the workbook connection."}{" "}
@@ -252,16 +370,28 @@ export function GoogleTools({
         </p>
       )}
       {s.client && (!links || links.managed) && (
-        <button
-          disabled={disabled || !s.sdk}
-          onClick={token ? s.sync : s.authorize}
-        >
-          {token
-            ? "Sync Google Sheets"
-            : links
-              ? "Reconnect Google"
-              : "Connect Google & create workbook"}
-        </button>
+        <>
+          {s.configured && !connected && (
+            <p>
+              Use the Google account that created the workbook. Connecting
+              enables automatic updates across devices and stores an encrypted
+              refresh token until you disconnect.
+            </p>
+          )}
+          {!s.configured && (
+            <p>Google sync is available for this session only.</p>
+          )}
+          <button
+            disabled={disabled || (!connected && !s.sdk)}
+            onClick={connected ? s.sync : s.authorize}
+          >
+            {connected
+              ? "Sync Google Sheets"
+              : links
+                ? "Reconnect Google"
+                : "Connect Google & create workbook"}
+          </button>
+        </>
       )}
       {links?.managed && (
         <p>
@@ -326,12 +456,15 @@ export function GoogleTools({
       </label>
       {links?.managed && url && (
         <button
-          disabled={disabled || !token || movie.archived}
+          disabled={disabled || !connected || movie.archived}
           onClick={() =>
             s.run(async () => {
               const id = links.tabs[movie.id];
-              const values = await sheetsApi(token).read(links.book, [id]);
-              if (mounted.current) review(readDay(values.get(id)!, date, rows));
+              const values = s.automatic
+                ? (await server("read", { movie: movie.id })).values
+                : (await sheetsApi(token).read(links.book, [id])).get(id);
+              if (!values) throw Error("Unable to read this movie tab.");
+              if (mounted.current) review(readDay(values, date, rows));
             })
           }
         >

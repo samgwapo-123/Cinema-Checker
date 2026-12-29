@@ -29,7 +29,9 @@ async function prepareMovie(page, fixedDate, google = false, legacy = false) {
             refresh_token: "test-refresh",
           },
         };
-      } else if (path.endsWith("/user")) json = { id: "user" };
+      } else if (path.endsWith("sheet-sync"))
+        json = { configured: false, connected: false };
+      else if (path.endsWith("/user")) json = { id: "user" };
       else if (path.endsWith("sheet_config"))
         json = google
           ? [{ client_id: "123-test.apps.googleusercontent.com" }]
@@ -366,6 +368,56 @@ test("manual link opens the saved movie tab directly after reload", async ({
   const tab = await opened;
   await expect(tab).toHaveURL(url);
 });
+test("Google automatic sync resumes on reload and sends a saved report without a second click", async ({
+  page,
+}) => {
+  test.skip(live, "Simulated accounts only");
+  const { button, fill, rows } = await prepareMovie(
+    page,
+    new Date("2026-12-25T01:00:00Z"),
+    true,
+    true,
+  );
+  let savedSyncs = 0;
+  await page.route(
+    "https://cinema.test/functions/v1/sheet-sync",
+    async (route) => {
+      const { action } = route.request().postDataJSON();
+      if (action === "status")
+        return route.fulfill({ json: { configured: true, connected: true } });
+      expect(action).toBe("sync");
+      if (rows.length) savedSyncs++;
+      return route.fulfill({
+        json: {
+          links: {
+            book: "legacyworkbook",
+            tabs: {},
+            managed: true,
+            version: 2,
+            layout_version: 3,
+          },
+        },
+      });
+    },
+  );
+  await page.reload();
+  await expect(page.getByText(/Google Sheets synced/)).toBeVisible();
+  await button("QA screening").click();
+  await button("Manual Entry").click();
+  for (const [field, v] of [
+    ["Screens", "3"],
+    ["Regular (R)", "2"],
+    ["Senior (SR)", "0"],
+    ["PWD", "0"],
+  ])
+    await fill(field, v);
+  await page.getByText(/I verified/).click();
+  await button("Save & Copy").click();
+  await expect.poll(() => savedSyncs).toBe(1);
+  await expect(page.getByText(/Google Sheets synced/)).toBeVisible();
+  expect(rows).toHaveLength(1);
+});
+
 test("Open Excel waits for successful weekly migration of a linked flat tab", async ({
   page,
   context,

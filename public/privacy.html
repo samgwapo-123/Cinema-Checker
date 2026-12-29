@@ -47,7 +47,12 @@
         tab.
       </p>
       <p>
-        Google access tokens are kept in browser memory while connected. Google
+        When you enable automatic updates, our server exchanges a one-time
+        Google code for access and stores your refresh token encrypted in
+        Supabase Vault. It uses that permission to sync your linked workbook
+        after saves and when you reopen the app. Disconnecting the workbook
+        removes the stored refresh token. In session-only mode the app keeps
+        a short-lived Google access token in browser memory. Google
         stores the workbook under your account. Anyone you give access to the
         workbook may see all its tabs, including hidden rows. Printout photos
         are excluded from Google Sheets.
