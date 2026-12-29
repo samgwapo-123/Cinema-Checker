@@ -249,9 +249,10 @@ export function GoogleTools({
       )}
       {links?.managed && (
         <p>
-          Use the latest version for each date. Enter new days in columns A–E
-          with a YYYY-MM-DD date. Review edits below before saving. Saved totals
-          are snapshots.
+          Open Excel opens your editable Google spreadsheet. Use the first block
+          for your date. Enter ticket counts in C and screens in H beside the
+          date. For extra tickets, use B for the name, C for quantity and G for
+          price. Review the day here before saving. Older versions stay below.
         </p>
       )}
       {!links?.managed && (

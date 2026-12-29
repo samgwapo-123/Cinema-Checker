@@ -56,7 +56,7 @@ const nav = [
 ] as const;
 const shortcuts = [
   ["Scan Printout", "Upload or take a photo", Camera],
-  ["Open Google Sheets", "View & edit movie tab", FileSpreadsheet],
+  ["Open Excel", "View & edit movie tab", FileSpreadsheet],
   ["Manual Entry", "Enter figures yourself", Pencil],
   ["Closing Report", "Copy a verified report", Copy],
   ["Records", "Review past days", History],
@@ -493,14 +493,14 @@ function App({ uid }: { uid: string }) {
                         n !== "Records"
                       }
                       onClick={() =>
-                        n === "Open Google Sheets" ? openSheets() : navigate(n)
+                        n === "Open Excel" ? openSheets() : navigate(n)
                       }
                     >
                       <Icon />
                       <span>
                         {n}
                         <small>
-                          {n === "Open Google Sheets" && !sheets.url(movie.id)
+                          {n === "Open Excel" && !sheets.url(movie.id)
                             ? "Connect a workbook"
                             : hint}
                         </small>
@@ -625,7 +625,7 @@ function App({ uid }: { uid: string }) {
                     disabled={!online || !sheets.url(movie.id)}
                     onClick={openSheets}
                   >
-                    Open Google Sheets
+                    Open Excel
                   </button>
                   <button onClick={() => setVoids(!voids)}>
                     {voids ? "Show active" : "Show voided"}

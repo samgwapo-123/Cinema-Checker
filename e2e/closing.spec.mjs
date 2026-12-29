@@ -204,7 +204,7 @@ test("phone entry, reload, correct from records and add special tickets", async 
   if (!live) expect(rows).toHaveLength(1);
   await page.setViewportSize({ width: 1280, height: 900 });
   await button("Home").click();
-  await expect(button("Open Google Sheets")).toHaveCount(0);
+  await expect(button("Open Excel")).toHaveCount(0);
   await button("QA screening").click();
   await dismissReminder();
   await button(/^Records$/).click();
@@ -345,17 +345,15 @@ test("manual link opens the saved movie tab directly after reload", async ({
   await context.route("https://docs.google.com/**", (r) =>
     r.fulfill({ body: "Google Sheets" }),
   );
-  await button("Open Google Sheets").click();
+  await button("Open Excel").click();
   await page.getByLabel("Google Sheets tab URL").fill(url);
   await button("Save tab link").click();
-  await expect(button("Open Google Sheets")).toBeEnabled();
+  await expect(button("Open Excel")).toBeEnabled();
   await page.reload();
   await button("QA screening").click();
-  await expect(button("Open Google Sheets")).toContainText(
-    "View & edit movie tab",
-  );
+  await expect(button("Open Excel")).toContainText("View & edit movie tab");
   const opened = context.waitForEvent("page");
-  await button("Open Google Sheets").click();
+  await button("Open Excel").click();
   const tab = await opened;
   await expect(tab).toHaveURL(url);
 });
@@ -384,12 +382,18 @@ test("Google connection creates a tab and imported figures require review", asyn
                 { gridRange: { sheetId: sheet.properties.sheetId } },
               ],
               valueRange: {
-                values: [
-                  sheet.data[0].rowData[0].values.map(
-                    (v) => v.userEnteredValue.stringValue,
+                values: sheet.data[0].rowData.map(({ values }, i) =>
+                  values.map(({ userEnteredValue: v }, j) =>
+                    i === 3 && j === 7
+                      ? 1
+                      : j === 2 && i >= 4 && i <= 6
+                        ? 7 - i
+                        : (v?.stringValue ??
+                          v?.numberValue ??
+                          v?.formulaValue ??
+                          ""),
                   ),
-                  ["2026-12-25", 3, 2, 1, 1],
-                ],
+                ),
               },
             },
           ],
@@ -402,7 +406,7 @@ test("Google connection creates a tab and imported figures require review", asyn
     new Date("2026-12-25T01:00:00Z"),
     true,
   );
-  await button("Open Google Sheets").click();
+  await button("Open Excel").click();
   await button("Connect Google").click();
   await button("Review day from Sheets").click();
   expect(sheet.properties.title).toBe("QA screening");

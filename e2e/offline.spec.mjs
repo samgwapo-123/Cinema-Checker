@@ -125,7 +125,7 @@ test("install guidance, offline movie and report, restart, reconnect and conflic
   await page.reload();
   await button("Offline show").click();
   await button(/^Records$/).click();
-  await expect(button("Open Google Sheets")).toBeDisabled();
+  await expect(button("Open Excel")).toBeDisabled();
   await page.getByText("Excel files").click();
   const download = page.waitForEvent("download");
   await button("Export week").click();
