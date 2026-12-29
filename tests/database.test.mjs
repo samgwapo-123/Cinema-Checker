@@ -78,6 +78,18 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
   await query(
     "insert into sheet_links(owner,book,tabs) values(auth.uid(),'examplebook','{}')",
   );
+  await db.exec("reset role");
+  await db.exec(
+    await readFile(
+      new URL("20261229160336_workbook_layout_version.sql", migration),
+      "utf8",
+    ),
+  );
+  await login(user);
+  assert.deepEqual(await query("select layout_version from sheet_links"), [
+    { layout_version: 0 },
+  ]);
+  await query("update sheet_links set layout_version=3,version=version+1");
   await assert.rejects(
     query(
       "insert into sheet_config(client_id) values('123-test.apps.googleusercontent.com')",
