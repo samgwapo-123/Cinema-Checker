@@ -3,7 +3,7 @@ import { Clapperboard } from "lucide-react";
 import { configured, db, message } from "./data";
 import { account, login, sendLink, finishLink, type Backup } from "./account";
 import { Codes, Password } from "./Profile";
-import { Install } from "./Install";
+import { Install, OfflineAssets } from "./Install";
 import { deviceAccount } from "./offline";
 
 const titles = {
@@ -111,7 +111,14 @@ export default function Auth({
   }
   return (
     <main className="login">
-      {!opening && screen === "login" && !backup && <Install />}
+      {!opening && screen === "login" && !backup && (
+        <>
+          <Install />
+          {user === null && !localStorage.getItem(deviceAccount) && (
+            <OfflineAssets login home={!busy && !username} />
+          )}
+        </>
+      )}
       <section>
         {bannerUI}
         <Clapperboard size={44} className="mx-auto" />

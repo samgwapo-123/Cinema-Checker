@@ -391,7 +391,7 @@ function App({ uid }: { uid: string }) {
           {(movie?.checker || "C").slice(0, 1).toUpperCase()}
         </button>
       </header>
-      <OfflineAssets home={home && !busy && !ledger?.pending} />
+      <OfflineAssets home={home && !busy && ledger?.pending === 0} />
       {home && <Install />}
       {ledger && (
         <div

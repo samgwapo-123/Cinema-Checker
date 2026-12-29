@@ -127,10 +127,26 @@ export function Install({ settings = false }: { settings?: boolean }) {
   );
 }
 
-export function OfflineAssets({ home }: { home: boolean }) {
+// Remember Later across login, but only for this launch and this worker.
+let deferredUpdate: ServiceWorker | undefined;
+function showUpdate(dialog: HTMLDialogElement | null) {
+  if (!dialog) return;
+  dialog.showModal();
+  return () => dialog.close();
+}
+
+export function OfflineAssets({
+  home,
+  login = false,
+}: {
+  home: boolean;
+  login?: boolean;
+}) {
   const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState<ServiceWorker>();
   const [note, setNote] = useState("");
+  const [updating, setUpdating] = useState(false);
+  const [deferred, defer] = useState(deferredUpdate);
   useEffect(() => {
     if (!registration) return;
     const sw = navigator.serviceWorker;
@@ -139,8 +155,10 @@ export function OfflineAssets({ home }: { home: boolean }) {
     sw.addEventListener(
       "message",
       (event) => {
-        if (event.data === "close-other-tabs")
+        if (event.data === "close-other-tabs") {
+          setUpdating(false);
           setNote("Close other Cinema Checker tabs and try again.");
+        }
       },
       options,
     );
@@ -162,11 +180,22 @@ export function OfflineAssets({ home }: { home: boolean }) {
             options,
           );
         };
-        check();
+        const refresh = () => {
+          if (navigator.onLine && !reg.installing && !reg.waiting)
+            void reg.update().catch(() => {});
+        };
         reg.addEventListener("updatefound", check, options);
-        window.addEventListener(
-          "online",
-          () => void reg.update().catch(() => {}),
+        check();
+        refresh();
+        window.addEventListener("online", refresh, options);
+        document.addEventListener(
+          "visibilitychange",
+          () => {
+            if (document.visibilityState !== "visible") return;
+            deferredUpdate = undefined;
+            defer(undefined);
+            refresh();
+          },
           options,
         );
       })
@@ -176,37 +205,90 @@ export function OfflineAssets({ home }: { home: boolean }) {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (!home || !waiting) return;
+    if (!waiting) return;
     const reload = () => {
-      if (waiting.state === "activated") location.reload();
+      if (waiting.state === "activated" && updating) location.reload();
+      if (waiting.state === "redundant") {
+        setWaiting(undefined);
+        setUpdating(false);
+      }
     };
+    reload();
     waiting.addEventListener("statechange", reload);
     return () => waiting.removeEventListener("statechange", reload);
-  }, [home, waiting]);
-  if (!import.meta.env.PROD || !home) return null;
+  }, [waiting, updating]);
+  if (!import.meta.env.PROD || (!home && !updating)) return null;
+  if (waiting) {
+    const later = () => {
+      deferredUpdate = waiting;
+      defer(waiting);
+      setNote("");
+    };
+    const actions = (
+      <div className="reminder-actions">
+        {note && <p role="status">{note}</p>}
+        <button
+          className="primary"
+          disabled={updating}
+          onClick={() => {
+            setNote("");
+            setUpdating(true);
+            waiting.postMessage("update");
+          }}
+        >
+          {updating ? "Updating…" : "Update now"}
+        </button>
+        {waiting !== deferred && (
+          <button disabled={updating} onClick={later}>
+            Later
+          </button>
+        )}
+      </div>
+    );
+    if (standalone() && (waiting !== deferred || updating))
+      return (
+        <dialog
+          ref={showUpdate}
+          className="report-reminder"
+          aria-labelledby="update-title"
+          aria-describedby="update-description"
+          onCancel={(event) => {
+            if (updating) event.preventDefault();
+            else later();
+          }}
+        >
+          <img
+            className="mx-auto rounded-xl"
+            width="60"
+            height="60"
+            src="/icon192.png"
+            alt=""
+          />
+          <h2 id="update-title">Update available</h2>
+          <p id="update-description">
+            A new version of Cinema Checker is ready. Update now to reopen the
+            app with the latest changes.
+          </p>
+          {actions}
+        </dialog>
+      );
+    if (login || (!standalone() && waiting === deferred)) return null;
+    return (
+      <article>
+        <h3>Update available</h3>
+        {actions}
+      </article>
+    );
+  }
+  if (login) return null;
   return (
     <>
       {note && <p>{note}</p>}
-      {waiting ? (
-        <article>
-          <h3>Update available</h3>
-          <button
-            className="primary"
-            onClick={() => {
-              waiting.postMessage("update");
-            }}
-          >
-            Update now
-          </button>
-          <button onClick={() => setWaiting(undefined)}>Later</button>
-        </article>
-      ) : (
-        <small>
-          {ready
-            ? "App and scanner available offline"
-            : "Preparing offline access… Stay connected."}
-        </small>
-      )}
+      <small>
+        {ready
+          ? "App and scanner available offline"
+          : "Preparing offline access… Stay connected."}
+      </small>
     </>
   );
 }
