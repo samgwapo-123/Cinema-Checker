@@ -32,16 +32,7 @@ declare global {
 }
 export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
   const [links, setLinks] = useState<Links | null>(null);
-  // A saved link predates the weekly layout. Only a successful Sheets sync
-  // confirms that this device can open the managed tab directly.
-  const formatKey = "top-gross-v3:" + uid;
-  const [confirmed, setConfirmed] = useState(() =>
-    localStorage.getItem(formatKey),
-  );
-  function signature(book: Links) {
-    return JSON.stringify([book.book, Object.entries(book.tabs).sort()]);
-  }
-  const needsSync = !!links?.managed && confirmed !== signature(links);
+  const needsSync = !!links?.managed && links.layout_version !== 3;
   const [client, setClient] = useState("");
   const [ready, loaded] = useState(false);
   const [error, fail] = useState("");
@@ -63,7 +54,7 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
     Promise.all([
       db
         .from("sheet_links")
-        .select("book,tabs,managed,version")
+        .select("book,tabs,managed,version,layout_version")
         .eq("owner", uid),
       db.from("sheet_config").select("client_id"),
     ]).then(([result, config]) => {
@@ -178,14 +169,6 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
         ledger.rows,
       );
       if (current.current && next !== links) await persist(next);
-      if (
-        current.current &&
-        ledger.movies.every((m) => next.tabs[m.id] != null)
-      ) {
-        const stamp = signature(next);
-        setConfirmed(stamp);
-        localStorage.setItem(formatKey, stamp);
-      }
     });
   }
   useEffect(() => {

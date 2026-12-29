@@ -13,6 +13,7 @@ export interface Links {
   book: string;
   tabs: Record<string, number>;
   managed: boolean;
+  layout_version?: number;
   version: number;
 }
 export function tabUrl(book: string, gid: number) {
@@ -227,6 +228,7 @@ export function sheetsApi(token: string) {
           tabs,
           version: 1,
           managed: true,
+          layout_version: 3,
         };
       }
       const { book } = previous;
@@ -287,8 +289,13 @@ export function sheetsApi(token: string) {
       }
       if (requests.length)
         await call("/" + book + ":batchUpdate", { requests });
-      return missing.length
-        ? { ...previous, tabs, version: previous.version + 1 }
+      return missing.length || previous.layout_version !== 3
+        ? {
+            ...previous,
+            tabs,
+            layout_version: 3,
+            version: previous.version + 1,
+          }
         : previous;
     },
   };

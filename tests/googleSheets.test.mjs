@@ -176,6 +176,7 @@ test("legacy tables stay below inserted weeks and new movies get formatted tabs"
     [report],
   );
   assert.equal(next.version, 2);
+  assert.equal(next.layout_version, 3);
   const ops = calls.at(-1)[1].requests;
   assert.equal(
     ops.find((r) => r.addSheet).addSheet.properties.title,

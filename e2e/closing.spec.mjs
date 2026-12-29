@@ -430,8 +430,16 @@ test("Open Excel waits for successful weekly migration of a linked flat tab", as
   await button("Reconnect Google").click();
   await expect(page.getByText(/Google Sheets request failed/)).toBeVisible();
   await expect(button("Open Excel")).toBeDisabled();
+  const savedLink = page.waitForRequest(
+    (req) => req.url().includes("/sheet_links") && req.method() === "PATCH",
+    { timeout: 5000 },
+  );
   await button("Sync Google Sheets").click();
   await expect(button("Open Excel")).toBeEnabled();
+  expect((await savedLink).postDataJSON()).toMatchObject({
+    layout_version: 3,
+    version: 2,
+  });
   await page.reload();
   await button("QA screening").click();
   await expect(button("Open Excel")).toContainText("View & edit movie tab");
