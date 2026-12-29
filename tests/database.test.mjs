@@ -53,6 +53,12 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL("20261229045529_delete_archived_movie.sql", migration),
+      "utf8",
+    ),
+  );
   const login = (id) =>
     db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
   const query = async (sql, args = []) => (await db.query(sql, args)).rows;
@@ -227,6 +233,78 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
         [report.id],
       );
       assert.deepEqual(Object.values(row).map(Number), [110, 10, 100]);
+    },
+  );
+
+  await t.test(
+    "delete only an owned archived movie with unchanged reports",
+    async () => {
+      const versions = { [draft.id]: 4 };
+      const remove = (version, reports = versions) =>
+        query("select public.delete_archived_movie($1,$2,$3) photos", [
+          assignment,
+          version,
+          JSON.stringify(reports),
+        ]);
+      await assert.rejects(remove(2), /unavailable/);
+      await query("update movie_assignments set archived=true where id=$1", [
+        assignment,
+      ]);
+      await assert.rejects(remove(2), /unavailable/);
+      await assert.rejects(remove(3, {}), /Reports changed/);
+      await login(other);
+      await assert.rejects(remove(3), /unavailable/);
+      await login(user);
+      assert.equal(
+        (
+          await query(
+            "delete from storage.objects where name=$1 returning name",
+            [path],
+          )
+        ).length,
+        0,
+      );
+      assert.deepEqual((await remove(3))[0].photos, [path]);
+      assert.equal(
+        (
+          await query("select id from movie_assignments where id=$1", [
+            assignment,
+          ])
+        ).length,
+        0,
+      );
+      assert.equal(
+        (
+          await query("select id from daily_reports where assignment_id=$1", [
+            assignment,
+          ])
+        ).length,
+        0,
+      );
+      assert.equal(
+        (
+          await query("select report_id from audit_logs where report_id=$1", [
+            draft.id,
+          ])
+        ).length,
+        0,
+      );
+      assert.equal(
+        (
+          await query(
+            "delete from storage.objects where name=$1 returning name",
+            [path],
+          )
+        ).length,
+        1,
+      );
+      assert.ok(
+        (
+          await query("select id from daily_reports where assignment_id=$1", [
+            second,
+          ])
+        ).length,
+      );
     },
   );
 
