@@ -4,3 +4,7 @@ project_id = "cinema-checker"
 # The function authenticates private operations with auth.getUser itself.
 [functions.checker-auth]
 verify_jwt = false
+
+# Handles both legacy and asymmetric access tokens with auth.getUser on every request.
+[functions.sheet-sync]
+verify_jwt = false
