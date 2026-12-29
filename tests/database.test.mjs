@@ -68,6 +68,31 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
   const login = (id) =>
     db.exec(`set role authenticated; set request.jwt.claim.sub = '${id}'`);
   const query = async (sql, args = []) => (await db.query(sql, args)).rows;
+  await db.exec(
+    await readFile(
+      new URL("20261229103349_sheet_links.sql", migration),
+      "utf8",
+    ),
+  );
+  await login(user);
+  await query(
+    "insert into sheet_links(owner,book,tabs) values(auth.uid(),'examplebook','{}')",
+  );
+  await assert.rejects(
+    query(
+      "insert into sheet_config(client_id) values('123-test.apps.googleusercontent.com')",
+    ),
+  );
+  await login(other);
+  assert.deepEqual(await query("select * from sheet_links"), []);
+  assert.deepEqual(await query("delete from sheet_links returning owner"), []);
+  await assert.rejects(
+    query(
+      "insert into sheet_links(owner,book,tabs) values($1,'anotherbook','{}')",
+      [user],
+    ),
+  );
+  await db.exec("reset role");
   const save = async (report) =>
     (
       await query("select public.save_report($1) id", [JSON.stringify(report)])
