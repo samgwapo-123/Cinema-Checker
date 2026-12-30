@@ -249,6 +249,43 @@ export function sheetsApi(token: string) {
         };
       }
       const { book } = previous;
+      // Only the version-checked deletion RPC queues a tab. Missing movies
+      // alone are never evidence of deletion.
+      const pending = Object.keys(tabs).filter((k) => k.startsWith("delete:"));
+      const removals: unknown[] = [];
+      if (pending.length) {
+        const info = await call(
+          "/" + book + "?fields=sheets(properties(sheetId,hidden))",
+        );
+        const visible = new Set<number>();
+        const present = new Set<number>();
+        for (const { properties: p } of info.sheets) {
+          present.add(p.sheetId ?? 0);
+          if (!p.hidden) visible.add(p.sheetId ?? 0);
+        }
+        const targets = new Set<number>();
+        for (const key of pending) {
+          const id = tabs[key];
+          tabUrl(book, id);
+          if (
+            movies.some((m) => m.id === key.slice(7)) ||
+            Object.entries(tabs).some(
+              ([k, v]) => !k.startsWith("delete:") && v === id,
+            )
+          )
+            throw Error("Refresh records before removing a linked tab.");
+          if (present.has(id)) targets.add(id);
+          delete tabs[key];
+        }
+        if (targets.size) {
+          // Verify the original managed template before deleting by ID.
+          await read(book, [...targets]);
+          if (!missing.length && ![...visible].some((id) => !targets.has(id)))
+            removals.push({ addSheet: { properties: {} } });
+          for (const sheetId of targets)
+            removals.push({ deleteSheet: { sheetId } });
+        }
+      }
       const ids = movies.map((m) => tabs[m.id]).filter((id) => id != null);
       const data = ids.length
         ? await read(book, ids)
@@ -308,9 +345,10 @@ export function sheetsApi(token: string) {
           );
         }
       }
+      requests.push(...removals);
       if (requests.length)
         await call("/" + book + ":batchUpdate", { requests });
-      return missing.length || previous.layout_version !== 3
+      return pending.length || missing.length || previous.layout_version !== 3
         ? {
             ...previous,
             tabs,

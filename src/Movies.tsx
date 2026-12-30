@@ -131,7 +131,7 @@ export function Movies({
                           (reports.length === 1 ? "" : "s") +
                           ", including any voided reports, their history and associated printouts.\n\n"
                         : "") +
-                      "This cannot be undone.",
+                      "The app-created Google Sheets tab for this movie, including manual entries, will be deleted on sync. Manually linked tabs are kept.\n\nThis cannot be undone.",
                   )
                 )
                   remove(m, reports);

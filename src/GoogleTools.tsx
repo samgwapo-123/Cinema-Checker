@@ -235,7 +235,7 @@ export function useSheets(uid: string, online: boolean, ledger?: Snapshot) {
     if (
       !ledger ||
       ledger.local ||
-      !ledger.movies.length ||
+      (!ledger.movies.length && !(automatic && links?.managed)) ||
       !connected ||
       !ready ||
       !online ||

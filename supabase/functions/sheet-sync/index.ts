@@ -141,7 +141,7 @@ Deno.serve(async (req) => {
       movies.push(...data);
       if (data.length < 500) break;
     }
-    if (!movies.length) return problem("Create a movie first.");
+    if (!movies.length && !previous) return problem("Create a movie first.");
     for (let start = 0; ; start += 500) {
       const { data, error } = await db
         .from("daily_reports")

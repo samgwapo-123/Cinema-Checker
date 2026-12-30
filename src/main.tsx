@@ -577,6 +577,25 @@ function App({ uid }: { uid: string }) {
               </button>
             </article>
           )}
+          {home && !movies.length && sheets.links?.managed && online && (
+            <article>
+              {sheets.error && <p role="alert">{sheets.error}</p>}
+              {!sheets.connected ? (
+                <button
+                  disabled={!sheets.sdk || !sheets.ready || sheets.working}
+                  onClick={sheets.authorize}
+                >
+                  Reconnect Google to finish syncing movie tabs
+                </button>
+              ) : sheets.error ? (
+                <button disabled={sheets.working} onClick={sheets.sync}>
+                  Retry Google Sheets sync
+                </button>
+              ) : (
+                <small>Your Google workbook is linked.</small>
+              )}
+            </article>
+          )}
           {home && (
             <Movies
               movies={movies}

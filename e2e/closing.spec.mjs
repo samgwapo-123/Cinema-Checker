@@ -58,7 +58,7 @@ async function prepareMovie(page, fixedDate, google = false, legacy = false) {
             ];
           json = { id: body.id };
         } else json = movies;
-      } else if (path.endsWith("delete_archived_movie")) {
+      } else if (path.endsWith("delete_archived_movie_and_tab")) {
         const index = movies.findIndex(
           (m) =>
             m.id === body.movie_id &&
@@ -331,6 +331,7 @@ test("only archived movies can be deleted, with confirmation", async ({
   await expect(remove).toBeEnabled();
   page.once("dialog", async (d) => {
     expect(d.message()).toContain("QA screening");
+    expect(d.message()).toContain("Google Sheets tab");
     await d.dismiss();
   });
   await remove.click();

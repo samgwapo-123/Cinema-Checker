@@ -189,7 +189,7 @@ export function deleteArchivedMovie(
     )
       throw Error("Archived movie changed. Refresh records.");
     await session(uid);
-    const { data, error } = await db.rpc("delete_archived_movie", {
+    const { data, error } = await db.rpc("delete_archived_movie_and_tab", {
       movie_id: movie.id,
       expected_version: movie.version,
       report_versions: Object.fromEntries(

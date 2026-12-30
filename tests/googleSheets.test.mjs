@@ -50,6 +50,51 @@ const lines = (data) =>
         v?.stringValue ?? v?.numberValue ?? v?.formulaValue ?? "",
     ),
   );
+test("delete only queued managed tabs, preserving other tabs and retrying safely", async (t) => {
+  const link = {
+    book: "examplebook",
+    tabs: { "delete:one": 42 },
+    managed: true,
+    layout_version: 3,
+    version: 4,
+  };
+  let ids = [42, 17],
+    batches = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.includes("?fields="))
+      return Response.json({
+        sheets: ids.map((sheetId) => ({ properties: { sheetId } })),
+      });
+    if (url.endsWith("batchGetByDataFilter"))
+      return Response.json({
+        valueRanges: [
+          {
+            dataFilters: [{ gridRange: { sheetId: 42 } }],
+            valueRange: { values: lines(layout(movie, []).rowData) },
+          },
+        ],
+      });
+    batches.push(JSON.parse(init.body).requests);
+    return Response.json({});
+  });
+  const api = sheetsApi("simulation");
+  await assert.rejects(api.sync({ ...link, managed: false }, [], []), /Manual/);
+  await assert.rejects(api.sync(link, [movie], []), /Refresh/);
+  await api.sync({ ...link, tabs: { one: 42 } }, [], []);
+  assert.equal(batches.length, 0);
+  const next = await api.sync(link, [], []);
+  assert.deepEqual(next.tabs, {});
+  assert.deepEqual(batches[0], [{ deleteSheet: { sheetId: 42 } }]);
+  ids = [42];
+  await api.sync(link, [], []);
+  assert.deepEqual(batches[1], [
+    { addSheet: { properties: {} } },
+    { deleteSheet: { sheetId: 42 } },
+  ]);
+  ids = [17];
+  assert.deepEqual((await api.sync(link, [], [])).tabs, {});
+  assert.equal(batches.length, 2);
+});
 test("editable TOP GROSS week matches the reference and retains review versions", () => {
   const tabs = {};
   const sheets = newTabs(

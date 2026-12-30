@@ -85,6 +85,12 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      new URL("20261230041100_queue_movie_tab.sql", migration),
+      "utf8",
+    ),
+  );
   await login(user);
   assert.deepEqual(await query("select layout_version from sheet_links"), [
     { layout_version: 0 },
@@ -312,11 +318,15 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
     async () => {
       const versions = { [draft.id]: 4 };
       const remove = (version, reports = versions) =>
-        query("select public.delete_archived_movie($1,$2,$3) photos", [
+        query("select public.delete_archived_movie_and_tab($1,$2,$3) photos", [
           assignment,
           version,
           JSON.stringify(reports),
         ]);
+      await query(
+        "update sheet_links set managed=true,tabs=jsonb_build_object($1::text,42)",
+        [assignment],
+      );
       await assert.rejects(remove(2), /unavailable/);
       await query("update movie_assignments set archived=true where id=$1", [
         assignment,
@@ -335,7 +345,13 @@ test("Cinema reporting against PostgreSQL with Supabase auth and storage stubs",
         ).length,
         0,
       );
+      assert.deepEqual((await query("select tabs from sheet_links"))[0].tabs, {
+        [assignment]: 42,
+      });
       assert.deepEqual((await remove(3))[0].photos, [path]);
+      assert.deepEqual((await query("select tabs from sheet_links"))[0].tabs, {
+        ["delete:" + assignment]: 42,
+      });
       assert.equal(
         (
           await query("select id from movie_assignments where id=$1", [
