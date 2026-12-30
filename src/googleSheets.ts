@@ -278,6 +278,8 @@ export function sheetsApi(token: string) {
             ...dimensions(sheetId),
           );
         }
+        if (block.upgrades.length)
+          requests.push(...dimensions(sheetId).slice(0, 13));
         requests.push(...writeLayout(sheetId, block, true));
       }
       if (missing.length) {
@@ -297,6 +299,7 @@ export function sheetsApi(token: string) {
                 carry: [],
                 archive: [],
                 edits: [],
+                upgrades: [],
                 heights: sheet.data[0].rowMetadata.map((r) => r.pixelSize),
               },
               false,

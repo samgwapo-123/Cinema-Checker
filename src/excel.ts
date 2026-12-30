@@ -6,7 +6,13 @@ import {
   type Grid,
   type Quantities,
 } from "./workbook.ts";
-import { weeklyGrid, widths, rowHeight } from "./sheetLayout.ts";
+import {
+  weeklyGrid,
+  widths,
+  rowHeight,
+  runningTotals,
+  summaryColor,
+} from "./sheetLayout.ts";
 
 export type ImportDay = {
   label: string;
@@ -128,7 +134,7 @@ function formatted(bytes: Uint8Array, grid: Grid) {
   ];
   const path = "xl/worksheets/sheet1.xml";
   const sheet = strFromU8(files[path]).replace(
-    /<c r="([A-I]\d+)"/g,
+    /<c r="([A-M]\d+)"/g,
     (tag, ref: string) => {
       const cell = grid[ref];
       if (!cell) return tag;
@@ -147,14 +153,17 @@ function formatted(bytes: Uint8Array, grid: Grid) {
               ((style === "total" || n === 69) && ref[0] === "B")
             ? 1
             : 0;
-      const fill = n >= 63 && n <= 69 ? 2 : 0;
+      const color = summaryColor(n, ref.charCodeAt(0) - 65);
+      const fill =
+        color === "EA9999" ? 4 : color === "93C47D" ? 3 : color ? 2 : 0;
       const border = style === "total" ? 1 : 0;
       const xf =
         '<xf xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1" applyProtection="1" fontId="' +
         font +
         '" numFmtId="' +
         (money
-          ? n === 67 || dayRows.some((d) => n >= d + 3 && n <= d + 5)
+          ? ref[0] <= "F" &&
+            (n === 67 || dayRows.some((d) => n >= d + 3 && n <= d + 5))
             ? 165
             : 4
           : ref === "C67"
@@ -185,11 +194,12 @@ function formatted(bytes: Uint8Array, grid: Grid) {
 <font><b/><sz val="11"/><name val="Aptos Narrow"/></font>
 <font><sz val="16"/><color rgb="FFFF0000"/><name val="Aptos Narrow"/></font>
 </fonts>
-<fills count="4">
+<fills count="5">
 <fill><patternFill patternType="none"/></fill>
 <fill><patternFill patternType="gray125"/></fill>
 <fill><patternFill patternType="solid"><fgColor rgb="FFC1E4F5"/></patternFill></fill>
-<fill><patternFill patternType="solid"><fgColor rgb="FFD6F8DE"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF93C47D"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFEA9999"/></patternFill></fill>
 </fills>
 <borders count="2"><border/><border><bottom style="thin"><color rgb="FF000000"/></bottom></border></borders>
 <cellStyleXfs count="1">${styles[0]}</cellStyleXfs>
@@ -201,7 +211,11 @@ function formatted(bytes: Uint8Array, grid: Grid) {
 
 export function exportWeek(source: Grid) {
   const { grid, last } = weeklyGrid(source);
-  const cells: Grid = {};
+  const cells: Grid = runningTotals(0, !!grid.E2);
+  for (let n = 12; n <= 58; n++)
+    if (summaryColor(n, 7))
+      for (const c of "HIJKLM")
+        cells[c + n] ??= { style: "plain", money: false };
   for (const [key, cell] of Object.entries(grid)) {
     const col = key[0];
     cells[(col === "G" ? "W" : col === "H" ? "X" : col) + key.slice(1)] = cell;
@@ -215,7 +229,7 @@ export function exportWeek(source: Grid) {
   const book = XLSX.utils.book_new();
   const sheet: XLSX.WorkSheet = {
     "!ref": "A1:X" + length,
-    "!cols": widths.slice(0, 24).map((wpx, i) => ({ wpx, hidden: i >= 6 })),
+    "!cols": widths.slice(0, 24).map((wpx, i) => ({ wpx, hidden: i >= 13 })),
     "!rows": Array.from({ length }, (_, i) => ({ hpx: rowHeight(i + 1) })),
     "!protect": {},
   };

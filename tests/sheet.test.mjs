@@ -107,7 +107,12 @@ test("Excel round trip keeps counts, pricing, formulas, styles and protection", 
   assert.equal(sheet.C69.f, "SUM(C64:C67)");
   assert.equal(sheet.C1.v, 299);
   assert.equal(sheet.F69.z, "#,##0.00");
-  assert.equal(sheet.A68.s.fgColor.rgb, "C1E4F5");
+  assert.equal(sheet.A68.s.fgColor.rgb, "EA9999");
+  assert.equal(sheet.H12.s.fgColor.rgb, "C1E4F5");
+  assert.equal(sheet.M58.s.fgColor.rgb, "93C47D");
+  assert.equal(sheet.J13.f, "C5+C13");
+  assert.equal(sheet.K58.f, "SUM(K53:K55)");
+  assert.equal(sheet.M58.z, "#,##0.00");
   const xml = unzipSync(bytes);
   assert.match(strFromU8(xml["xl/worksheets/sheet1.xml"]), /<sheetProtection/);
   assert.match(strFromU8(xml["xl/styles.xml"]), /locked="0"/);

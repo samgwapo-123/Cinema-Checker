@@ -65,17 +65,34 @@ test("editable TOP GROSS week matches the reference and retains review versions"
   assert.equal(values[0][0], "TOP GROSS");
   assert.deepEqual(
     sheets[0].data[0].columnMetadata.slice(0, 6).map((c) => c.pixelSize),
-    [97, 111, 95, 138, 125, 127],
+    [96, 110, 94, 137, 124, 126],
   );
   assert.equal(data[7].values[0].userEnteredFormat.textFormat.fontSize, 16);
   assert.equal(sheets[0].data[0].rowMetadata[10].pixelSize, 30);
   assert.equal(values[66][1], "Pass");
   assert.equal(values[3][0], "");
-  assert.ok(values.every((row) => row.slice(6, 22).every((v) => v === "")));
+  assert.equal(values[11][7], "Day 2 Total:");
+  assert.equal(values[12][9], "=C5+C13");
+  assert.equal(values[57][12], "=K58-L58");
+  assert.equal(values[52][9], "=C5+C13+C21+C29+C37+C45+C53");
+  const before = values.map((row) =>
+    row.map((v, i) => (i >= 7 && i <= 12 ? "" : v)),
+  );
+  const ops = writeLayout(42, layout(movie, [report], before), true);
+  assert.equal(ops.filter((op) => op.updateCells).length, 6);
+  assert.ok(
+    ops.every(
+      (op) =>
+        op.repeatCell?.fields.startsWith("userEnteredFormat.") ||
+        op.updateCells.start.columnIndex === 7,
+    ),
+  );
+  before[12][10] = "personal note";
+  assert.deepEqual(writeLayout(42, layout(movie, [report], before), true), []);
   assert.deepEqual(data[62].values[5].userEnteredFormat.backgroundColor, {
-    red: 193 / 255,
-    green: 228 / 255,
-    blue: 245 / 255,
+    red: 234 / 255,
+    green: 153 / 255,
+    blue: 153 / 255,
   });
   const old = values.map((row) => [...row.slice(0, 6), ...row.slice(22)]);
   old[0][9] = "CC-week:legacy";

@@ -12,15 +12,22 @@ import {
 
 type Value = string | number;
 export type Lines = Value[][];
-// Perfect Marriage, A1:F69. W:Z contain private-to-the-layout sync fields.
+// Perfect Marriage, A1:M69. W:Z contain private-to-the-layout sync fields.
 export const widths = [
-  97,
-  111,
-  95,
-  138,
-  125,
-  127,
-  ...Array<number>(20).fill(69),
+  96,
+  110,
+  94,
+  137,
+  124,
+  126,
+  68,
+  98,
+  68,
+  102,
+  118,
+  89,
+  104,
+  ...Array<number>(13).fill(68),
 ];
 export const rowHeight = (r: number) =>
   dayRows.includes(r - 3)
@@ -96,10 +103,78 @@ export function weeklyDay(lines: Lines, date: string, rows: Report[]) {
   };
 }
 
+const pink = { red: 234 / 255, green: 153 / 255, blue: 153 / 255 };
+export function summaryColor(r: number, c: number) {
+  if (r >= 63 && r <= 69 && c < 6) return "EA9999";
+  if (c >= 7 && c <= 12 && r >= 12 && r <= 58 && (r - 12) % 8 < 7)
+    return (r - 12) % 8 < 5 ? "C1E4F5" : "93C47D";
+}
+
+// Use the same ticket classes as the reference, excluding monitoring passes.
+export function runningTotals(offset: number, separatePwd: boolean) {
+  const cells: Record<string, Cell> = {};
+  for (const [i, n] of dayRows.entries()) {
+    if (!i) continue;
+    const first = n + offset,
+      end = first + 5;
+    function label(ref: string, value: string) {
+      cells[ref] = { value, style: "plain", money: false };
+    }
+    function calc(col: string, row: number, formula: string) {
+      cells[col + row] = { formula, style: "plain", money: col !== "J" };
+    }
+    label("H" + (n - 1), "Day " + (i + 1) + " Total:");
+    for (const [j, h] of ["TA", "GROSS", "TAX", "NET"].entries()) {
+      const key = "JKLM"[j] + (n - 1);
+      label(key, h);
+      cells[key].style = "center";
+    }
+    for (const [j, h] of ["REG", "SC", "PWD"].entries()) {
+      const r = first + j;
+      label("I" + (n + j), h);
+      calc(
+        "J",
+        n + j,
+        dayRows
+          .slice(0, i + 1)
+          .map((d) => "C" + (d + j + offset))
+          .join("+"),
+      );
+      calc(
+        "K",
+        n + j,
+        "J" +
+          r +
+          "*" +
+          (j === 2 && separatePwd ? "E" : "C") +
+          (offset + (j ? 2 : 1)),
+      );
+      calc("L", n + j, "K" + r + "/1.1*0.1");
+      calc("M", n + j, "K" + r + "-L" + r);
+    }
+    label("H" + (n + 5), "Gen. Total:");
+    label("I" + (n + 5), "TOTAL");
+    for (const col of "JKL")
+      calc(
+        col,
+        n + 5,
+        "SUM(" +
+          col +
+          first +
+          ":" +
+          col +
+          (first + (col === "J" ? 3 : 2)) +
+          ")",
+      );
+    calc("M", n + 5, "K" + end + "-L" + end);
+  }
+  return cells;
+}
 function formatCell(cell: Cell | undefined, r: number, c: number) {
   const total = dayRows.includes(r - 6);
   const day = c === 0 && dayRows.includes(r - 3);
   const value = cell?.value;
+  const color = summaryColor(r, c);
   return {
     ...(cell?.formula
       ? { userEnteredValue: { formulaValue: "=" + cell.formula } }
@@ -121,13 +196,18 @@ function formatCell(cell: Cell | undefined, r: number, c: number) {
       verticalAlignment:
         c === 2 && dayRows.includes(r + 1) ? "MIDDLE" : "BOTTOM",
       ...(total && c < 6 ? { borders: { bottom: { style: "SOLID" } } } : {}),
-      ...(r >= 63 && r <= 69 && c < 6
+      ...(color
         ? {
-            backgroundColor: {
-              red: 193 / 255,
-              green: 228 / 255,
-              blue: 245 / 255,
-            },
+            backgroundColor:
+              color === "EA9999"
+                ? pink
+                : color === "93C47D"
+                  ? { red: 147 / 255, green: 196 / 255, blue: 125 / 255 }
+                  : {
+                      red: 193 / 255,
+                      green: 228 / 255,
+                      blue: 245 / 255,
+                    },
           }
         : {}),
       ...(r === 67 && c === 2
@@ -137,7 +217,8 @@ function formatCell(cell: Cell | undefined, r: number, c: number) {
               numberFormat: {
                 type: "NUMBER",
                 pattern:
-                  r === 67 || dayRows.some((n) => r >= n + 3 && r <= n + 5)
+                  c < 6 &&
+                  (r === 67 || dayRows.some((n) => r >= n + 3 && r <= n + 5))
                     ? "#,##0.00;-#,##0.00;;@"
                     : "#,##0.00",
               },
@@ -167,6 +248,7 @@ function weekRows(
     movie.start_date,
   );
   const { grid, last } = weeklyGrid(cells, offset);
+  const side = runningTotals(offset, !!grid.E2);
   grid.J1 = { value: stamp, style: "plain", money: false };
   dayRows.forEach((n, i) => {
     const report = reports.find((r) => r.date === dates[i]);
@@ -179,13 +261,15 @@ function weekRows(
   });
   return Array.from({ length: last + 3 }, (_, i) => ({
     values: widths.map((_, c) =>
-      c >= 6 && c < 22
-        ? {}
-        : formatCell(
-            grid["ABCDEFGHIJ"[c >= 22 ? c - 16 : c] + (i + 1)],
-            i + 1,
-            c,
-          ),
+      summaryColor(i + 1, c) && c >= 7
+        ? formatCell(side["ABCDEFGHIJKLM"[c] + (i + 1)], i + 1, c)
+        : c >= 6 && c < 22
+          ? {}
+          : formatCell(
+              grid["ABCDEFGHIJ"[c >= 22 ? c - 16 : c] + (i + 1)],
+              i + 1,
+              c,
+            ),
     ),
   }));
 }
@@ -198,7 +282,7 @@ export function weeklyGrid(cells: Record<string, Cell>, offset = 0) {
     grid[key] = { value, style: "plain", money: false };
   }
   // The reference reserves A for red day labels. Move ticket prices to hidden W,
-  // and leave row 68 blank above the blue summary's total.
+  // and leave row 68 blank above the summary's total.
   const target = (r: number) => (r >= 68 ? r + 1 : r);
   for (const [key, cell] of Object.entries(cells)) {
     const r = Number(key.slice(1)),
@@ -386,6 +470,7 @@ function patchWeek(
 }
 
 export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
+  const upgrades: { prior: number; separatePwd: boolean }[] = [];
   const edits: Edit[] = [];
   const rowData: Row[] = [];
   const carry: { from: number; to: number; shift: number }[] = [];
@@ -410,6 +495,20 @@ export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
     const prior = lines.findIndex(
       (l, i) => isWeek(lines, i) && dateAt(lines[i + 3]) === first,
     );
+    if (
+      prior >= 0 &&
+      String(lines[prior][25]).startsWith("CC-week:3:") &&
+      dayRows
+        .slice(1)
+        .every((n) =>
+          lines
+            .slice(prior + n - 2, prior + n + 5)
+            .every((row) =>
+              row.slice(7, 13).every((v) => v == null || v === ""),
+            ),
+        )
+    )
+      upgrades.push({ prior, separatePwd: !!lines[prior + 1]?.[4] });
     if (prior >= 0 && lines[prior][25] === stamp) continue;
     if (prior >= 0) {
       const changes = patchWeek(lines, prior, movie, group, dates, stamp);
@@ -441,7 +540,7 @@ export function layout(movie: Movie, reports: Report[], lines: Lines = []) {
   }
   if (lines.length && !templateWeek(lines, 0))
     archive.push({ start: 0, end: lines.length });
-  return { rowData, carry, heights, archive, edits };
+  return { rowData, carry, heights, archive, edits, upgrades };
 }
 
 export function writeLayout(
@@ -460,6 +559,51 @@ export function writeLayout(
       },
     }),
   );
+  for (const { prior, separatePwd } of block.upgrades) {
+    const side = runningTotals(prior, separatePwd);
+    for (const n of dayRows.slice(1)) {
+      requests.push({
+        updateCells: {
+          start: { sheetId, rowIndex: prior + n - 2, columnIndex: 7 },
+          rows: Array.from({ length: 7 }, (_, j) => ({
+            values: [..."HIJKLM"].map((col, k) =>
+              formatCell(side[col + (n - 1 + j)], n - 1 + j, k + 7),
+            ),
+          })),
+          fields: "userEnteredValue,userEnteredFormat",
+        },
+      });
+    }
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: prior + 62,
+          endRowIndex: prior + 69,
+          startColumnIndex: 0,
+          endColumnIndex: 6,
+        },
+        cell: {
+          userEnteredFormat: { backgroundColorStyle: { rgbColor: pink } },
+        },
+        fields: "userEnteredFormat.backgroundColorStyle",
+      },
+    });
+    for (const n of dayRows)
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: prior + n - 2,
+            endRowIndex: prior + n - 1,
+            startColumnIndex: 2,
+            endColumnIndex: 3,
+          },
+          cell: { userEnteredFormat: { verticalAlignment: "MIDDLE" } },
+          fields: "userEnteredFormat.verticalAlignment",
+        },
+      });
+  }
   if (!count) return requests;
   if (existing)
     requests.push({
